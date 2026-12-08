@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/tools.css">
+  <link rel="stylesheet" href="css/tools.css?v=2">
 </head>
 <body>
 
@@ -63,15 +63,15 @@
   <!-- ══════════ HERO ══════════ -->
   <section class="section hero" id="hero">
     <div class="hero-content">
-      <div class="hero-overline">Microsoft 365 &bull; Google Workspace &bull; Firewalls &bull; Packet Ops &bull; Cloud Infra</div>
-      <h1 class="hero-title">
+      <div class="hero-overline" style="margin-bottom:1.1rem;">Microsoft 365 &bull; Google Workspace &bull; Firewalls &bull; Packet Ops &bull; Cloud Infra</div>
+      <h1 class="hero-title" style="font-size:clamp(2.8rem,8.4vw,8.2rem);">
         <span class="word">INFRA</span>
         <span class="word">DOCS,</span>
         <span class="word">LABS</span>
         <span class="word accent">&amp; TOOLS</span>
       </h1>
-      <p class="hero-sub">Architecture documentation, infrastructure labs, verifiable industry credentials &amp; live admin utilities.<br><span style="font-size:.82rem;opacity:.75;">Enterprise IT Operations (Cognizant, 3S Data Cloud) &bull; Independent vibe-coded hobby apps built off-hours</span></p>
-      <div class="btn-row" style="justify-content:center;margin-top:1.4rem;">
+      <p class="hero-sub" style="margin:1.5rem auto 0;max-width:640px;">Architecture documentation, infrastructure labs, verifiable credentials &amp; live browser-based utilities.<br><span style="font-size:.82rem;opacity:.75;">Enterprise IT Operations (Cognizant, 3S Data Cloud) &bull; Hobby vibe-coded side projects built off-hours</span></p>
+      <div class="btn-row" style="justify-content:center;margin-top:1.35rem;">
         <a href="m365-offboarding/" class="t-btn t-btn-primary">M365 Offboarding (.ps1) &rarr;</a>
         <a href="m365-message-trace/" class="t-btn">EOP Message Trace &rarr;</a>
         <a href="firewall-auditor/" class="t-btn">Firewall Auditor &rarr;</a>
@@ -79,7 +79,7 @@
         <a href="https://dns.umarsofiyaan.shop" target="_blank" class="t-btn">Live DNS Tool &#8599;</a>
       </div>
     </div>
-    <div class="hero-scroll"><span>Scroll to explore</span><div class="hero-scroll-line"></div></div>
+    <div class="hero-scroll" style="bottom:1.5rem;"><span>Scroll to explore</span><div class="hero-scroll-line"></div></div>
   </section>
 
   <!-- ══════════ SERVICES (Horizontal Scroll) ══════════ -->
@@ -245,51 +245,85 @@
       <h2 class="resellers-title">Real tools built for daily<br><span>M365, Firewall &amp; Packet Ops.</span></h2>
       <p class="resellers-sub">Zero mockups — every subpage below runs 100% locally in your browser: real PowerShell generation, SMTP/EOP header &amp; hop latency forensics, FortiGate/PAN-OS rule auditing, and Libpcap binary packet dissection.</p>
 
-      <div class="resellers-grid">
+      <div class="tools-grid-2">
         <div class="reseller-card">
-          <div class="rc-badge">M365 Daily Workflow #1</div>
-          <h3 class="rc-name">User Offboarding &amp; License Reclamation</h3>
+          <div class="rc-number">M365 DAILY WORKFLOW #1</div>
+          <h3 class="rc-title">User Offboarding &amp; License Reclamation</h3>
           <p class="rc-desc">Daily M365 task automated via <code>Microsoft.Graph</code> v2 &amp; <code>ExchangeOnlineManagement</code> v3: blocks Entra ID sign-in, revokes refresh tokens, converts mailbox to Shared <strong>before</strong> stripping licenses, delegates access, and exports single or batch CSV <code>.ps1</code> scripts with savings math.</p>
-          <div style="margin-top:1.25rem;display:flex;gap:.6rem;flex-wrap:wrap;">
+          <div style="margin-top:1.35rem;display:flex;gap:.6rem;flex-wrap:wrap;">
             <a href="m365-offboarding/" class="t-btn t-btn-primary">umarsofiyaan.github.io/m365-offboarding/ &rarr;</a>
           </div>
         </div>
 
         <div class="reseller-card">
-          <div class="rc-badge">M365 Daily Workflow #2</div>
-          <h3 class="rc-name">EOP Header &amp; Message Trace Triage</h3>
+          <div class="rc-number">M365 DAILY WORKFLOW #2</div>
+          <h3 class="rc-title">EOP Header &amp; Message Trace Triage</h3>
           <p class="rc-desc">Daily Exchange Online support task: parses raw MIME headers locally, verifies <code>SPF / DKIM / DMARC / CompAuth</code>, flags <code>Reply-To</code> BEC spoofing, decodes <code>X-Forefront-Antispam-Report</code> (<code>SCL/BCL/SFV/CAT</code>), calculates per-hop SMTP latency, and outputs ready-to-run <code>Get-MessageTrace</code> / Quarantine cmdlets.</p>
-          <div style="margin-top:1.25rem;display:flex;gap:.6rem;flex-wrap:wrap;">
+          <div style="margin-top:1.35rem;display:flex;gap:.6rem;flex-wrap:wrap;">
             <a href="m365-message-trace/" class="t-btn t-btn-primary">umarsofiyaan.github.io/m365-message-trace/ &rarr;</a>
           </div>
         </div>
 
         <div class="reseller-card">
-          <div class="rc-badge">Perimeter Security</div>
-          <h3 class="rc-name">Firewall Rule &amp; IPsec Auditor (FortiGate / PAN-OS)</h3>
+          <div class="rc-number">PERIMETER SECURITY</div>
+          <h3 class="rc-title">Firewall Rule &amp; IPsec Auditor (FortiGate / PAN-OS)</h3>
           <p class="rc-desc">Parses real FortiOS <code>config firewall policy</code> and Palo Alto PAN-OS <code>set rulebase</code> configs to score risk and detect <code>Any-Any-ALL</code> rules, exposed RDP/SSH/SQL from WAN, missing UTM/logging, and deprecated DES/3DES/DH2 IPsec tunnels — plus a hardened IKEv2 CLI builder.</p>
-          <div style="margin-top:1.25rem;display:flex;gap:.6rem;flex-wrap:wrap;">
+          <div style="margin-top:1.35rem;display:flex;gap:.6rem;flex-wrap:wrap;">
             <a href="firewall-auditor/" class="t-btn t-btn-primary">umarsofiyaan.github.io/firewall-auditor/ &rarr;</a>
           </div>
         </div>
 
         <div class="reseller-card">
-          <div class="rc-badge">Packet &amp; L2-L7 Network</div>
-          <h3 class="rc-name">Binary PCAP Decoder &amp; IPsec MTU/MSS Lab</h3>
+          <div class="rc-number">PACKET &amp; L2–L7 NETWORK</div>
+          <h3 class="rc-title">Binary PCAP Decoder &amp; IPsec MTU/MSS Lab</h3>
           <p class="rc-desc">Browser <code>ArrayBuffer</code> wire dissector for real Libpcap <code>.pcap</code> captures &amp; raw hex dumps (Ethernet II, 802.1Q, IPv4 checksum verification, TCP SYN/MSS options, DNS label decompression, ICMP Type 3 Code 4 PMTUD) plus an IPv4 CIDR &amp; IPsec/PPPoE MSS clamp calculator.</p>
-          <div style="margin-top:1.25rem;display:flex;gap:.6rem;flex-wrap:wrap;">
+          <div style="margin-top:1.35rem;display:flex;gap:.6rem;flex-wrap:wrap;">
             <a href="packet-inspector/" class="t-btn t-btn-primary">umarsofiyaan.github.io/packet-inspector/ &rarr;</a>
           </div>
         </div>
       </div>
 
       <div class="deploy-box">
-        <div class="deploy-header">
-          <span class="deploy-icon">&#127760;</span>
-          <div>
-            <h3>Enterprise Mail Security &amp; Hobby Projects — Clear Distinction</h3>
-            <p>Live DNS/MX/SPF/DKIM/DMARC/BIMI inspector at <a href="https://dns.umarsofiyaan.shop" target="_blank" style="color:var(--accent2);text-decoration:underline;">dns.umarsofiyaan.shop</a> complements my enterprise operations work (Cognizant &amp; 3S Data Cloud). Side products (<a href="https://smartmailboxcleaner.com" target="_blank" style="color:var(--accent2);">Smart Mailbox Cleaner</a> &amp; <a href="https://workspaceforge.com" target="_blank" style="color:var(--accent2);">WorkspaceForge</a>) are independent off-hours vibe-coded hobby apps.</p>
+        <div class="deploy-title">Enterprise Utilities vs. Independent Hobby Side Projects</div>
+        <div class="deploy-grid" style="margin-bottom:1.8rem;">
+          <div class="deploy-item">
+            <span class="deploy-icon">&#127760;</span>
+            <div>
+              <strong>Enterprise Mail Security — dns.umarsofiyaan.shop</strong>
+              <p>Live DNS/MX/SPF/DKIM/DMARC/BIMI &amp; PTR validation built alongside enterprise operations work (Cognizant &amp; 3S Data Cloud). <a href="https://dns.umarsofiyaan.shop" target="_blank" style="color:var(--accent2);text-decoration:underline;">Launch dns.umarsofiyaan.shop &#8599;</a></p>
+            </div>
           </div>
+          <div class="deploy-item">
+            <span class="deploy-icon">&#9889;</span>
+            <div>
+              <strong>Hobby Vibe-Coded Apps — Smart Mailbox Cleaner &amp; WorkspaceForge</strong>
+              <p>Built independently off-hours to explore Gmail API quota management, Bulk Cleanup workflows, and Admin SDK automation (<a href="https://smartmailboxcleaner.com" target="_blank" style="color:var(--accent2);">smartmailboxcleaner.com</a> &bull; <a href="https://workspaceforge.com" target="_blank" style="color:var(--accent2);">workspaceforge.com</a>).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="deploy-title" style="font-size:1rem;margin-bottom:.6rem;color:var(--accent2);">Smart Mailbox Cleaner — Free Tools &amp; Guides</div>
+        <div class="free-tools-grid">
+          <a href="https://smartmailboxcleaner.com/tools/eml-reader/" target="_blank" class="free-tool-pill">
+            <strong>Free EML Reader <span>&#8599;</span></strong>
+            <span>Inspect raw .eml files, headers &amp; MIME attachments in-browser.</span>
+          </a>
+          <a href="https://smartmailboxcleaner.com/tools/gmail-search-builder/" target="_blank" class="free-tool-pill">
+            <strong>Gmail Search Builder <span>&#8599;</span></strong>
+            <span>Visual query composer for complex Gmail filter operators.</span>
+          </a>
+          <a href="https://smartmailboxcleaner.com/tools/email-header-analyzer/" target="_blank" class="free-tool-pill">
+            <strong>Email Header Analyzer <span>&#8599;</span></strong>
+            <span>Quick SPF, DKIM, DMARC &amp; SMTP hop header diagnostics.</span>
+          </a>
+          <a href="https://smartmailboxcleaner.com/guides/gmail-search-operators/" target="_blank" class="free-tool-pill">
+            <strong>Search Operators Guide <span>&#8599;</span></strong>
+            <span>Complete reference sheet of Gmail query &amp; size/date operators.</span>
+          </a>
+          <a href="https://smartmailboxcleaner.com/guides/inbox-zero-system/" target="_blank" class="free-tool-pill">
+            <strong>Inbox Zero Guide <span>&#8599;</span></strong>
+            <span>Actionable workflow guide for systematic mailbox triage.</span>
+          </a>
         </div>
       </div>
     </div>
@@ -317,7 +351,7 @@
         </div>
       </div>
 
-      <div class="cred-grid" style="margin-top:1.1rem;">
+      <div class="cred-grid-4">
         <div class="cred-card">
           <h4>Google Workspace Professional Admin</h4>
           <p>Certified Cloud Digital / Workspace Administrator — Directory, Mail Routing, Security Center, Vault &amp; Context-Aware Access.</p>
