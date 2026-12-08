@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>M365 EOP Header, SPF/DKIM/DMARC &amp; Message Trace Analyzer — Mohammad Umar</title>
+  <meta name="description" content="Real Exchange Online Protection (EOP) MIME header parser, SCL/BCL/SFV verdict decoder, hop latency calculator, and ExchangeOnlineManagement v3 quarantine PowerShell builder.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools.css">
+</head>
+<body>
+  <canvas id="three-canvas"></canvas>
+
+  <nav class="nav" id="nav">
+    <a href="../index.html" class="nav-logo">US<span>.</span></a>
+    <ul class="nav-links">
+      <li><a href="../index.html#tools">Admin Tools</a></li>
+      <li><a href="../m365-offboarding/">M365 Offboarding</a></li>
+      <li><a href="../firewall-auditor/">Firewall Auditor</a></li>
+      <li><a href="../packet-inspector/">Packet Inspector</a></li>
+    </ul>
+    <a href="../index.html#labs" class="nav-cta">All Labs</a>
+  </nav>
+
+  <main class="tool-main">
+    <header class="tool-hero">
+      <div class="tool-eyebrow">
+        <a href="../index.html#tools">← Technical Portfolio</a>
+        <span>•</span>
+        <span>Microsoft 365 Daily Ops #2</span>
+      </div>
+      <h1 class="tool-title">EOP Header &amp; <em>Message Trace Analyzer</em></h1>
+      <p class="tool-lead">
+        Paste raw SMTP / Exchange Online MIME headers locally in your browser (zero server upload). Decodes <code>Authentication-Results</code>, spoofing mismatches, Microsoft <code>X-Forefront-Antispam-Report</code> (<code>SCL</code>/<code>BCL</code>/<code>SFV</code>/<code>CAT</code>), computes per-hop transit latency, and builds ready-to-run <code>Get-MessageTraceV2</code> / Quarantine PowerShell cmdlets.
+      </p>
+    </header>
+
+    <div class="tool-layout">
+      <!-- LEFT: RAW HEADER INPUT -->
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>1. Raw SMTP / EOP Message Headers</h2>
+          <div class="tab-pills">
+            <button type="button" class="tab-pill active" id="smp-phish">Sample: Phish/Spoof</button>
+            <button type="button" class="tab-pill" id="smp-clean">Sample: Healthy</button>
+            <button type="button" class="tab-pill" id="smp-delay">Sample: Relay Delay</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="raw-headers">Paste Header Block (Outlook File → Properties / OWA View Message Details)</label>
+          <textarea id="raw-headers" class="mono" rows="16" placeholder="Paste full Received, Authentication-Results, X-Forefront-Antispam-Report, From, Return-Path headers..."></textarea>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="t-btn t-btn-primary" id="btn-parse">Analyze Headers</button>
+          <button type="button" class="t-btn" id="btn-clear">Clear</button>
+        </div>
+
+        <div class="tool-card-head" style="margin-top:1.25rem;">
+          <h2>Extracted Exchange Online PowerShell (v3)</h2>
+          <button type="button" class="t-btn" id="btn-copy-exo">Copy Cmdlets</button>
+        </div>
+        <div class="code-output" id="exo-ps"></div>
+      </section>
+
+      <!-- RIGHT: DIAGNOSTIC OUTPUT -->
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>2. Authentication, EOP Verdict &amp; Latency Diagnostics</h2>
+          <span class="t-badge" id="overall-badge">Ready</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-k">SPF / DKIM / DMARC</span>
+            <span class="stat-v" id="st-auth" style="font-size:.95rem;">—</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">EOP SCL / BCL</span>
+            <span class="stat-v" id="st-scl">—</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">Filter Verdict (SFV)</span>
+            <span class="stat-v" id="st-sfv" style="font-size:1rem;">—</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">Total Transit Time</span>
+            <span class="stat-v" id="st-latency">—</span>
+          </div>
+        </div>
+
+        <div id="findings-list"></div>
+
+        <div class="tool-card-head" style="margin-top:1.1rem;">
+          <h2>Envelope &amp; Identity Alignment</h2>
+        </div>
+        <table class="result-table" id="meta-table">
+          <thead><tr><th>Header Field</th><th>Parsed Value</th></tr></thead>
+          <tbody></tbody>
+        </table>
+
+        <div class="tool-card-head" style="margin-top:1.1rem;">
+          <h2>SMTP Hop Chain &amp; Per-Hop Delta</h2>
+        </div>
+        <table class="result-table" id="hops-table">
+          <thead><tr><th>#</th><th>From → By</th><th>Timestamp (UTC)</th><th>Delta</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="../js/tools-common.js"></script>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+
+    const SAMPLES = {
+      phish: `Received: from SJ0PR03MB5811.namprd03.prod.outlook.com (2603:10b6:a03:2b1::14) by DM6PR03MB4902.namprd03.prod.outlook.com with HTTPS; Mon, 08 Dec 2026 09:42:18 +0000
+Received: from mail-relay.suspicious-mailer.ru (185.220.101.44) by CO1NAM11FT044.mail.protection.outlook.com (10.13.174.112) with Microsoft SMTP Server (version=TLS1_2); Mon, 08 Dec 2026 09:42:14 +0000
+Authentication-Results: spf=softfail (sender IP is 185.220.101.44) smtp.mailfrom=bounce-promo.xyz; dkim=none (message not signed) header.d=none; dmarc=fail action=quarantine header.from=microsoft-billing-notice.com; compauth=fail reason=001
+X-Originating-IP: [185.220.101.44]
+From: "Microsoft 365 Billing Support" <billing@microsoft-billing-notice.com>
+Reply-To: "Urgent Collections" <collect-payments@proton.me>
+To: alex.morgan@contoso.com
+Return-Path: <bounce881@bounce-promo.xyz>
+Subject: [URGENT] M365 Tenant License Suspended - Verify Card Within 2 Hours
+Date: Mon, 08 Dec 2026 09:41:59 +0000
+Message-ID: <20261208094159.99124@bounce-promo.xyz>
+X-Forefront-Antispam-Report: CIP:185.220.101.44;CTRY:RU;LANG:en;SCL:9;SRV:;IPV:NLI;SFV:SPM;H:mail-relay.suspicious-mailer.ru;PTR:exit-node.ru;CAT:PHSH;SFS:(13230031)(4636009);DIR:INB;
+X-Microsoft-Antispam: BCL:4;ARA:13230031|4636009;`,
+
+      clean: `Received: from MN2PR04MB6901.namprd04.prod.outlook.com (2603:10b6:208:1e0::19) by BL0PR04MB6411.namprd04.prod.outlook.com with HTTPS; Mon, 08 Dec 2026 10:15:04 +0000
+Received: from mail-pj1-f41.google.com (209.85.216.41) by DM6NAM12FT020.mail.protection.outlook.com (10.13.178.92) with Microsoft SMTP Server (version=TLS1_3); Mon, 08 Dec 2026 10:15:02 +0000
+Authentication-Results: spf=pass (sender IP is 209.85.216.41) smtp.mailfrom=umarsofiyaan.shop; dkim=pass (signature was verified) header.d=umarsofiyaan.shop; dmarc=pass action=none header.from=umarsofiyaan.shop; compauth=pass reason=100
+From: "Mohammad Umar" <admin@umarsofiyaan.shop>
+To: hr@contoso.com
+Return-Path: <admin@umarsofiyaan.shop>
+Subject: Infrastructure Change Window Schedule - Firewall Cutover
+Date: Mon, 08 Dec 2026 10:15:00 +0000
+Message-ID: <CAJx88_kL9s021@mail.gmail.com>
+X-Forefront-Antispam-Report: CIP:209.85.216.41;CTRY:US;LANG:en;SCL:1;SRV:;IPV:CAL;SFV:NSPM;H:mail-pj1-f41.google.com;PTR:mail-pj1-f41.google.com;CAT:NONE;DIR:INB;
+X-Microsoft-Antispam: BCL:0;`,
+
+      delay: `Received: from CY5PR01MB7400.prod.exchangelabs.com (2603:10b6:930:3d::11) by BN9PR01MB6510.prod.exchangelabs.com with HTTPS; Mon, 08 Dec 2026 08:19:45 +0000
+Received: from smtp-gw01.legacy-erp.local (198.51.100.77) by SN6NAM10FT051.mail.protection.outlook.com (10.13.162.88) with Microsoft SMTP Server (version=TLS1_2); Mon, 08 Dec 2026 08:19:40 +0000
+Received: from app-worker02.legacy-erp.local (10.44.8.21) by smtp-gw01.legacy-erp.local (10.44.1.10) with ESMTP; Mon, 08 Dec 2026 08:11:12 +0000
+Authentication-Results: spf=pass (sender IP is 198.51.100.77) smtp.mailfrom=erp-alerts@contoso.com; dkim=none header.d=none; dmarc=bestguesspass action=none header.from=contoso.com; compauth=pass reason=109
+From: "ERP Batch Alerts" <erp-alerts@contoso.com>
+To: finance-ops@contoso.com
+Return-Path: <erp-alerts@contoso.com>
+Subject: Daily GL Export Notice (Newsletter Digest)
+Date: Mon, 08 Dec 2026 08:11:10 +0000
+Message-ID: <erp-batch-20261208-004@legacy-erp.local>
+X-Forefront-Antispam-Report: CIP:198.51.100.77;CTRY:IN;LANG:en;SCL:5;SRV:;IPV:NLI;SFV:SPM;H:smtp-gw01.legacy-erp.local;PTR:smtp-gw01.contoso.com;CAT:BULK;DIR:INB;
+X-Microsoft-Antispam: BCL:7;`
+    };
+
+    const SFV_MAP = {
+      NSPM: 'Not Spam (Delivered cleanly)',
+      SPM: 'Marked as Spam by EOP filter -> Junk/Quarantine',
+      SKS: 'Skipped filter (Sender Allow List)',
+      SKB: 'Blocked by Tenant/User Block List',
+      SKN: 'Skipped (Intra-org / Transport rule bypass)',
+      SKA: 'Skipped (Allowed by Mail Flow Rule SCL=-1)',
+      SQS: 'Quarantined / Bulk Spam threshold exceeded'
+    };
+
+    const CAT_MAP = {
+      NONE: 'Clean / No Threat Category',
+      PHSH: 'Phishing (High-risk credential theft)',
+      HPHSH: 'High-Confidence Phishing (Quarantined by default)',
+      SPOOF: 'Domain/User Spoofing Detected',
+      MALW: 'Malware Attachment / Payload',
+      BULK: 'Bulk / Marketing Graymail',
+      SPAM: 'Standard Unsolicited Spam'
+    };
+
+    function unfoldHeaders(raw) {
+      const lines = raw.replace(/\r\n/g, '\n').split('\n');
+      const unfolded = [];
+      for (const line of lines) {
+        if (/^[ \t]+/.test(line) && unfolded.length > 0) {
+          unfolded[unfolded.length - 1] += ' ' + line.trim();
+        } else if (line.trim()) {
+          unfolded.push(line);
+        }
+      }
+      return unfolded;
+    }
+
+    function extractEmailDomain(val) {
+      if (!val) return '';
+      const m = val.match(/@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+      return m ? m[1].toLowerCase() : '';
+    }
+
+    function formatMs(ms) {
+      if (ms < 0) return `${ms} ms (clock skew)`;
+      if (ms < 1000) return `${ms} ms`;
+      const s = ms / 1000;
+      if (s < 60) return `${s.toFixed(1)} s`;
+      const m = Math.floor(s / 60);
+      const rem = (s % 60).toFixed(0);
+      return `${m}m ${rem}s`;
+    }
+
+    function analyze() {
+      const raw = $('raw-headers').value;
+      const lines = unfoldHeaders(raw);
+      const map = {};
+      const received = [];
+
+      for (const line of lines) {
+        const idx = line.indexOf(':');
+        if (idx === -1) continue;
+        const name = line.slice(0, idx).trim();
+        const val = line.slice(idx + 1).trim();
+        const low = name.toLowerCase();
+        if (low === 'received') {
+          received.push(val);
+        } else if (!map[low]) {
+          map[low] = val;
+        }
+      }
+
+      const authStr = map['authentication-results'] || map['arc-authentication-results'] || '';
+      const spfMatch = authStr.match(/spf=([a-zA-Z]+)/i);
+      const dkimMatch = authStr.match(/dkim=([a-zA-Z]+)/i);
+      const dmarcMatch = authStr.match(/dmarc=([a-zA-Z]+)/i);
+      const compMatch = authStr.match(/compauth=([a-zA-Z]+)(?:\s+reason=(\d+))?/i);
+
+      const spf = (spfMatch ? spfMatch[1] : 'unknown').toLowerCase();
+      const dkim = (dkimMatch ? dkimMatch[1] : 'unknown').toLowerCase();
+      const dmarc = (dmarcMatch ? dmarcMatch[1] : 'unknown').toLowerCase();
+      const comp = compMatch ? `${compMatch[1].toLowerCase()}${compMatch[2] ? ' (' + compMatch[2] + ')' : ''}` : 'n/a';
+
+      // Forefront X-Forefront-Antispam-Report
+      const ffRaw = map['x-forefront-antispam-report'] || '';
+      const ff = {};
+      ffRaw.split(';').forEach(pair => {
+        const eq = pair.indexOf(':');
+        if (eq > -1) ff[pair.slice(0, eq).trim().toUpperCase()] = pair.slice(eq + 1).trim();
+      });
+
+      const msSpamRaw = map['x-microsoft-antispam'] || '';
+      const bclMatch = msSpamRaw.match(/BCL:(\d+)/i);
+      const scl = ff.SCL !== undefined ? Number(ff.SCL) : null;
+      const bcl = bclMatch ? Number(bclMatch[1]) : null;
+      const sfv = ff.SFV || '—';
+      const cat = ff.CAT || '—';
+      const senderIp = ff.CIP || (map['x-originating-ip'] || '').replace(/[\[\]]/g, '') || '—';
+
+      // Identity alignment
+      const fromVal = map['from'] || '';
+      const replyVal = map['reply-to'] || '';
+      const retVal = map['return-path'] || '';
+      const fromDom = extractEmailDomain(fromVal);
+      const replyDom = extractEmailDomain(replyVal);
+      const retDom = extractEmailDomain(retVal);
+
+      // Parse Received hops (SMTP prepends, so reverse for chronological origin -> delivery)
+      const chronoHops = [...received].reverse().map((h, i) => {
+        const fromM = h.match(/\bfrom\s+([^\s(;]+)/i);
+        const byM = h.match(/\bby\s+([^\s(;]+)/i);
+        const semi = h.lastIndexOf(';');
+        const dateStr = semi > -1 ? h.slice(semi + 1).trim() : '';
+        const ts = dateStr ? Date.parse(dateStr) : NaN;
+        return {
+          idx: i + 1,
+          from: fromM ? fromM[1] : 'origin',
+          by: byM ? byM[1] : 'relay',
+          dateStr: dateStr || 'No timestamp',
+          ts: Number.isNaN(ts) ? null : ts
+        };
+      });
+
+      let totalMs = null;
+      let slowHopCount = 0;
+      const hopsWithDelta = chronoHops.map((h, i) => {
+        let deltaStr = 'Initial';
+        let slow = false;
+        if (i > 0 && h.ts !== null && chronoHops[i - 1].ts !== null) {
+          const d = h.ts - chronoHops[i - 1].ts;
+          deltaStr = formatMs(d);
+          if (d >= 10000) { slow = true; slowHopCount++; }
+        }
+        return { ...h, deltaStr, slow };
+      });
+
+      const validTs = chronoHops.map(h => h.ts).filter(t => t !== null);
+      if (validTs.length >= 2) {
+        totalMs = validTs[validTs.length - 1] - validTs[0];
+      }
+
+      // Stats
+      $('st-auth').textContent = `${spf.toUpperCase()} / ${dkim.toUpperCase()} / ${dmarc.toUpperCase()}`;
+      $('st-scl').textContent = `${scl !== null ? scl : '—'} / ${bcl !== null ? bcl : '—'}`;
+      $('st-sfv').textContent = sfv + (cat !== '—' ? ` (${cat})` : '');
+      $('st-latency').textContent = totalMs !== null ? formatMs(totalMs) : '—';
+
+      // Diagnostics Findings
+      const findings = [];
+      let severity = 'ok';
+
+      if (cat === 'PHSH' || cat === 'HPHSH' || cat === 'SPOOF' || cat === 'MALW' || (scl !== null && scl >= 7)) {
+        severity = 'crit';
+        findings.push({
+          cls: 'crit',
+          title: `High-Risk Threat Verdict: ${CAT_MAP[cat] || 'High Confidence Spam'} (SCL ${scl})`,
+          body: `EOP assigned <code>SFV:${sfv}</code> (${SFV_MAP[sfv] || sfv}). Originating IP <code>${ToolsUI.escapeHtml(senderIp)}</code> (${ToolsUI.escapeHtml(ff.CTRY || '??')}). Block sender domain/IP or purge via Security & Compliance / Quarantine.`
+        });
+      }
+
+      if (replyDom && fromDom && replyDom !== fromDom) {
+        severity = severity === 'crit' ? 'crit' : 'warn';
+        findings.push({
+          cls: 'warn',
+          title: 'Reply-To Mismatch Detected (BEC / Phishing Indicator)',
+          body: `Header <code>From</code> uses <code>${ToolsUI.escapeHtml(fromDom)}</code> while <code>Reply-To</code> redirects replies to <code>${ToolsUI.escapeHtml(replyDom)}</code>.`
+        });
+      }
+
+      if (retDom && fromDom && retDom !== fromDom && !retDom.includes(fromDom)) {
+        findings.push({
+          cls: 'warn',
+          title: 'SPF / Return-Path Domain Misalignment',
+          body: `Envelope bounce address (<code>Return-Path: ${ToolsUI.escapeHtml(retDom)}</code>) does not align with P2 <code>From: ${ToolsUI.escapeHtml(fromDom)}</code>.`
+        });
+      }
+
+      if (spf !== 'pass' || dkim !== 'pass' || dmarc === 'fail') {
+        if (severity === 'ok') severity = 'warn';
+        findings.push({
+          cls: dmarc === 'fail' ? 'crit' : 'warn',
+          title: `Email Authentication Anomaly (SPF=${spf}, DKIM=${dkim}, DMARC=${dmarc})`,
+          body: `Microsoft Composite Auth: <code>${ToolsUI.escapeHtml(comp)}</code>. Verify sending server SPF TXT record include and 2048-bit DKIM selector alignment.`
+        });
+      }
+
+      if (slowHopCount > 0 || (totalMs !== null && totalMs >= 30000)) {
+        if (severity === 'ok') severity = 'warn';
+        findings.push({
+          cls: 'info',
+          title: `Relay Latency Bottleneck Detected (${formatMs(totalMs)})`,
+          body: `Identified ${slowHopCount} hop(s) exceeding 10 seconds before hitting Exchange Online EOP edge.`
+        });
+      }
+
+      if (findings.length === 0 && lines.length > 0) {
+        findings.push({
+          cls: 'ok',
+          title: 'Authenticated & Aligned Delivery',
+          body: `SPF, DKIM, and DMARC all passed with clean <code>SCL:${scl ?? 0}</code> / <code>SFV:${sfv}</code> and fast transit (${totalMs !== null ? formatMs(totalMs) : 'N/A'}).`
+        });
+      }
+
+      $('overall-badge').className = 't-badge ' + severity;
+      $('overall-badge').textContent = severity === 'crit' ? 'Threat / Failed' : severity === 'warn' ? 'Needs Review' : 'Healthy';
+
+      $('findings-list').innerHTML = findings.map(f =>
+        `<div class="finding-box ${f.cls}"><strong>${ToolsUI.escapeHtml(f.title)}:</strong> ${f.body}</div>`
+      ).join('');
+
+      // Meta table
+      const metaRows = [
+        ['From (P2 Header)', map['from'] || '—'],
+        ['Return-Path (P1)', map['return-path'] || '—'],
+        ['Reply-To', map['reply-to'] || 'Same as From'],
+        ['To', map['to'] || '—'],
+        ['Subject', map['subject'] || '—'],
+        ['Message-ID', map['message-id'] || '—'],
+        ['Sender IP / Geo', `${senderIp} (${ff.CTRY || '—'}) • PTR: ${ff.PTR || '—'}`],
+        ['CompAuth', comp]
+      ];
+      $('meta-table').querySelector('tbody').innerHTML = metaRows.map(([k, v]) =>
+        `<tr><td><strong>${ToolsUI.escapeHtml(k)}</strong></td><td class="mono">${ToolsUI.escapeHtml(v)}</td></tr>`
+      ).join('');
+
+      // Hops table
+      $('hops-table').querySelector('tbody').innerHTML = hopsWithDelta.length ? hopsWithDelta.map(h =>
+        `<tr>
+          <td>${h.idx}</td>
+          <td class="mono">${ToolsUI.escapeHtml(h.from)} → ${ToolsUI.escapeHtml(h.by)}</td>
+          <td class="mono">${ToolsUI.escapeHtml(h.dateStr)}</td>
+          <td><span class="t-badge ${h.slow ? 'warn' : 'ok'}">${ToolsUI.escapeHtml(h.deltaStr)}</span></td>
+        </tr>`
+      ).join('') : '<tr><td colspan="4">No Received headers found in input.</td></tr>';
+
+      // Build EXO v3 PowerShell cmdlets tailored to extracted message
+      const fromAddr = (fromVal.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/) || ['sender@domain.com'])[0];
+      const toAddr = ((map['to'] || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/) || ['recipient@contoso.com'])[0];
+      const msgId = (map['message-id'] || '').replace(/[<>]/g, '');
+
+      const exo = [
+`# ExchangeOnlineManagement v3+ Live Investigation Cmdlets`,
+`Connect-ExchangeOnline -ShowBanner:$false`,
+``,
+`# 1. Pull Message Trace (Last 48 Hours / 10 Days)`,
+`Get-MessageTrace -SenderAddress '${fromAddr}' -RecipientAddress '${toAddr}' -StartDate (Get-Date).AddDays(-2) -EndDate (Get-Date) |`,
+`    Select-Object Received, SenderAddress, RecipientAddress, Status, FromIP, Size | Format-Table -AutoSize`,
+``,
+`# 2. Check Quarantine Status by Sender or Message-ID`,
+msgId
+  ? `Get-QuarantineMessage -MessageId '<${msgId}>' | Select-Object Identity, Type, QuarantineTypes, Expires, ReleaseStatus`
+  : `Get-QuarantineMessage -SenderAddress '${fromAddr}' | Select-Object Identity, Subject, Type, QuarantineTypes, ReleaseStatus`,
+``,
+severity === 'crit'
+  ? `# 3. Block Malicious Sender & IP in Tenant Allow/Block List (TABL)\nNew-TenantAllowBlockListItems -ListType Sender -Block -Entries '${fromAddr}' -Notes 'EOP Header Investigation Block'\nNew-TenantAllowBlockListItems -ListType Url -Block -Entries '${fromDom}' -NoExpiration`
+  : `# 3. Optional: Release False-Positive from Quarantine\n# Release-QuarantineMessage -Identity '<IdentityFromStep2>' -ReleaseToAll`
+      ].join('\n');
+
+      $('exo-ps').textContent = exo;
+    }
+
+    function loadSample(key, btnId) {
+      document.querySelectorAll('.tab-pill').forEach(b => b.classList.remove('active'));
+      $(btnId).classList.add('active');
+      $('raw-headers').value = SAMPLES[key];
+      analyze();
+    }
+
+    $('smp-phish').addEventListener('click', () => loadSample('phish', 'smp-phish'));
+    $('smp-clean').addEventListener('click', () => loadSample('clean', 'smp-clean'));
+    $('smp-delay').addEventListener('click', () => loadSample('delay', 'smp-delay'));
+    $('btn-parse').addEventListener('click', () => { analyze(); ToolsUI.toast('Headers parsed'); });
+    $('btn-clear').addEventListener('click', () => { $('raw-headers').value = ''; analyze(); });
+    $('btn-copy-exo').addEventListener('click', () => ToolsUI.copyText($('exo-ps').textContent, $('btn-copy-exo')));
+    $('raw-headers').addEventListener('input', analyze);
+
+    loadSample('phish', 'smp-phish');
+  })();
+  </script>
+</body>
+</html>

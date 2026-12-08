@@ -355,6 +355,25 @@
   }
 
   /* ════════════════════════════════════════
+     LIVE TOOLS & LABS CARDS
+     ════════════════════════════════════════ */
+  function initResellers() {
+    if (RM) return;
+    const cards = document.querySelectorAll('.reseller-card, .cred-card');
+    if (!cards.length) return;
+    cards.forEach((card, i) => {
+      gsap.fromTo(card,
+        { y: 24, opacity: 0 },
+        {
+          y: 0, opacity: 1, duration: .7, ease: 'power3.out',
+          delay: (i % 4) * .08,
+          scrollTrigger: { trigger: card, start: 'top 88%', once: true }
+        }
+      );
+    });
+  }
+
+  /* ════════════════════════════════════════
      WHY — Progressive highlight
      ════════════════════════════════════════ */
   function initWhy() {

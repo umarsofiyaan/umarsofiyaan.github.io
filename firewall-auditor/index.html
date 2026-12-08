@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Multi-Vendor Firewall Rule, NAT &amp; IPsec Auditor — Mohammad Umar</title>
+  <meta name="description" content="Client-side FortiGate FortiOS 7.4 and Palo Alto PAN-OS firewall policy auditor detecting Any-Any rules, exposed admin ports, missing UTM/logging, weak IPsec crypto, plus dual-vendor CLI builder.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools.css">
+</head>
+<body>
+  <canvas id="three-canvas"></canvas>
+
+  <nav class="nav" id="nav">
+    <a href="../index.html" class="nav-logo">US<span>.</span></a>
+    <ul class="nav-links">
+      <li><a href="../index.html#tools">Admin Tools</a></li>
+      <li><a href="../m365-offboarding/">M365 Offboarding</a></li>
+      <li><a href="../m365-message-trace/">Message Trace</a></li>
+      <li><a href="../packet-inspector/">Packet Inspector</a></li>
+    </ul>
+    <a href="../index.html#labs" class="nav-cta">All Labs</a>
+  </nav>
+
+  <main class="tool-main">
+    <header class="tool-hero">
+      <div class="tool-eyebrow">
+        <a href="../index.html#tools">← Technical Portfolio</a>
+        <span>•</span>
+        <span>Perimeter &amp; Network Security</span>
+      </div>
+      <h1 class="tool-title">Firewall Policy, NAT &amp; <em>IPsec Auditor</em></h1>
+      <p class="tool-lead">
+        Real client-side parser and policy analyzer for <strong>FortiGate (FortiOS)</strong> and <strong>Palo Alto (PAN-OS)</strong> firewall configurations. Flags overly permissive <code>Any-Any</code> rules, WAN-exposed management ports, missing UTM security profiles, disabled logging, and deprecated IKEv1/3DES/DH2 IPsec tunnels — plus a hardened CLI generator.
+      </p>
+    </header>
+
+    <div class="tab-pills" style="margin-bottom:1.1rem;">
+      <button type="button" class="tab-pill active" id="tab-auditor">Policy &amp; IPsec Config Auditor</button>
+      <button type="button" class="tab-pill" id="tab-builder">Hardened Dual-Vendor CLI Builder</button>
+    </div>
+
+    <!-- MODE 1: AUDITOR -->
+    <div id="view-auditor" class="tool-layout">
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>1. Paste Firewall / VPN Config</h2>
+          <div class="tab-pills">
+            <button type="button" class="tab-pill active" id="btn-smp-fgt">Sample: FortiGate</button>
+            <button type="button" class="tab-pill" id="btn-smp-pan">Sample: PAN-OS</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="fw-config">FortiOS <code>config firewall policy</code> / <code>config vpn ipsec</code> OR PAN-OS <code>set rulebase security</code> CLI</label>
+          <textarea id="fw-config" class="mono" rows="18"></textarea>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="t-btn t-btn-primary" id="btn-run-audit">Run Security Audit</button>
+          <button type="button" class="t-btn" id="btn-dl-report">Export Audit JSON</button>
+        </div>
+      </section>
+
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>2. Security Audit Findings &amp; Rule Inventory</h2>
+          <span class="t-badge" id="audit-badge">—</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box"><span class="stat-k">Risk Score</span><span class="stat-v" id="st-score">100</span></div>
+          <div class="stat-box"><span class="stat-k">Detected Engine</span><span class="stat-v" id="st-vendor" style="font-size:1rem;">—</span></div>
+          <div class="stat-box"><span class="stat-k">Parsed Rules</span><span class="stat-v" id="st-rules">0</span></div>
+          <div class="stat-box"><span class="stat-k">Findings</span><span class="stat-v" id="st-findings">0</span></div>
+        </div>
+
+        <div id="fw-findings"></div>
+
+        <div class="tool-card-head" style="margin-top:1.1rem;">
+          <h2>Parsed Firewall Policy Table</h2>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="result-table" id="fw-rules-table">
+            <thead>
+              <tr><th>ID / Name</th><th>Source → Dest Zone</th><th>Addresses</th><th>Service</th><th>Action / UTM / Log</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- MODE 2: HARDENED CLI BUILDER -->
+    <div id="view-builder" class="tool-layout" style="display:none;">
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>1. Policy &amp; Site-to-Site IPsec Parameters</h2>
+          <span class="t-badge ok">Least-Privilege Defaults</span>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="b-vendor">Target Platform</label>
+            <select id="b-vendor">
+              <option value="fortigate">FortiGate (FortiOS 7.4 CLI)</option>
+              <option value="paloalto">Palo Alto Networks (PAN-OS set CLI)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="b-name">Rule / Tunnel Name</label>
+            <input id="b-name" type="text" value="HQ-to-Azure-Branches">
+          </div>
+          <div class="field">
+            <label for="b-src-zone">Source Interface / Zone</label>
+            <input id="b-src-zone" type="text" value="lan">
+          </div>
+          <div class="field">
+            <label for="b-dst-zone">Destination Interface / Zone</label>
+            <input id="b-dst-zone" type="text" value="wan1">
+          </div>
+          <div class="field">
+            <label for="b-src-cidr">Source Subnet (CIDR)</label>
+            <input id="b-src-cidr" class="mono" type="text" value="10.20.0.0/22">
+          </div>
+          <div class="field">
+            <label for="b-dst-cidr">Destination Subnet / Host (CIDR)</label>
+            <input id="b-dst-cidr" class="mono" type="text" value="172.16.40.0/24">
+          </div>
+          <div class="field">
+            <label for="b-peer-ip">Remote IPsec Peer Public IP</label>
+            <input id="b-peer-ip" class="mono" type="text" value="203.0.113.25">
+          </div>
+          <div class="field">
+            <label for="b-svc">Allowed Ports / Services</label>
+            <input id="b-svc" type="text" value="HTTPS,DNS,LDAPS">
+          </div>
+        </div>
+
+        <div class="check-list" style="margin-top:.85rem;">
+          <label class="check-item"><input type="checkbox" id="b-utm" checked> Attach IPS / AV / SSL Inspection Profile</label>
+          <label class="check-item"><input type="checkbox" id="b-log" checked> Log All Sessions (<code>logtraffic all</code> / <code>log-end yes</code>)</label>
+          <label class="check-item"><input type="checkbox" id="b-nat"> Enable Source NAT / Overload (Disable for Site-to-Site VPN)</label>
+          <label class="check-item"><input type="checkbox" id="b-ipsec" checked> Include Hardened IKEv2 AES-256-GCM / DH Group 20 IPsec Tunnel</label>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="t-btn t-btn-primary" id="btn-build-cli">Generate Hardened CLI</button>
+          <button type="button" class="t-btn" id="btn-copy-cli">Copy CLI</button>
+          <button type="button" class="t-btn" id="btn-dl-cli">Download .txt</button>
+        </div>
+      </section>
+
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>2. Validated Production CLI Output</h2>
+          <span class="t-badge ok" id="cli-badge">FortiOS 7.4</span>
+        </div>
+        <div id="cli-warnings"></div>
+        <div class="code-output" id="cli-output"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="../js/tools-common.js"></script>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+
+    const SAMPLE_FGT = `config firewall policy
+    edit 101
+        set name "Corp_Users_Outbound"
+        set srcintf "port2"
+        set dstintf "wan1"
+        set srcaddr "LAN_10.20.0.0_22"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "HTTPS" "DNS"
+        set utm-status enable
+        set av-profile "default"
+        set ips-sensor "protect_client"
+        set logtraffic all
+        set nat enable
+    next
+    edit 102
+        set name "TEMP_Debug_AnyAny"
+        set srcintf "wan1"
+        set dstintf "port2"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set service "ALL" "RDP"
+        set logtraffic disable
+    next
+    edit 103
+        set name "Legacy_DB_Access"
+        set srcintf "wan2"
+        set dstintf "dmz"
+        set srcaddr "all"
+        set dstaddr "SQL_Prod_10.30.5.12"
+        set action accept
+        set service "MS-SQL" "SSH"
+        set logtraffic utm
+    next
+end
+config vpn ipsec phase1-interface
+    edit "Branch-Legacy-VPN"
+        set interface "wan1"
+        set ike-version 1
+        set mode aggressive
+        set proposal 3des-md5 aes128-sha1
+        set dhgrp 2
+        set remote-gw 198.51.100.44
+    next
+end`;
+
+    const SAMPLE_PAN = `set rulebase security rules "Allow-Corp-Web" from trust to untrust source 10.20.0.0/22 destination any application [ ssl web-browsing dns ] service application-default action allow profile-setting group "Strict-Sec-Profile" log-end yes
+set rulebase security rules "Emergency-Bypass-All" from untrust to trust source any destination any application any service any action allow log-end no
+set rulebase security rules "Direct-RDP-Jump" from untrust to dmz source any destination 172.16.10.50 application ms-rdp service service-rdp action allow log-end yes
+set network ike crypto-profiles ike-crypto-profiles "Legacy-IKE" encryption [ 3des aes-128-cbc ] hash [ md5 sha1 ] dh-group [ group2 ]`;
+
+    let lastAuditJson = {};
+
+    function stripQuotes(s) {
+      return s.replace(/^["']|["']$/g, '').trim();
+    }
+
+    function parseMultiToken(rest) {
+      const m = rest.match(/"([^"]+)"|\S+/g);
+      return m ? m.map(stripQuotes) : [];
+    }
+
+    function parseFortiGate(text) {
+      const rules = [];
+      const ipsecFindings = [];
+      const lines = text.split(/\r?\n/);
+      let section = '';
+      let cur = null;
+
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) continue;
+        if (/^config firewall policy/i.test(line)) { section = 'policy'; cur = null; continue; }
+        if (/^config vpn ipsec phase/i.test(line)) { section = 'ipsec'; cur = null; continue; }
+        if (/^end$/i.test(line)) {
+          if (cur && section === 'policy') rules.push(cur);
+          section = ''; cur = null; continue;
+        }
+        if (/^edit\s+/i.test(line)) {
+          const id = stripQuotes(line.replace(/^edit\s+/i, ''));
+          cur = { vendor: 'FortiGate', id, name: id, srcintf: [], dstintf: [], srcaddr: [], dstaddr: [], service: [], action: 'deny', nat: 'disable', log: 'unset', utm: [], status: 'enable', props: {} };
+          continue;
+        }
+        if (/^next$/i.test(line)) {
+          if (cur && section === 'policy') rules.push(cur);
+          if (cur && section === 'ipsec') {
+            const prop = (cur.props.proposal || []).join(' ').toLowerCase();
+            const dh = (cur.props.dhgrp || []).join(' ');
+            const ikeVer = (cur.props['ike-version'] || ['1'])[0];
+            const mode = (cur.props.mode || ['main'])[0];
+            if (/des|3des|md5/.test(prop) || /\b(1|2|5)\b/.test(dh)) {
+              ipsecFindings.push({
+                sev: 'high',
+                title: `Weak IPsec Cryptography on Tunnel "${cur.id}"`,
+                desc: `Detected deprecated ciphers/DH group (<code>proposal: ${ToolsUI.escapeHtml(prop || 'default')}</code>, <code>dhgrp: ${ToolsUI.escapeHtml(dh || 'unset')}</code>). Upgrade to IKEv2 AES-256-GCM / SHA-256 / DH Group 19 or 20.`
+              });
+            }
+            if (ikeVer === '1' && mode.toLowerCase() === 'aggressive') {
+              ipsecFindings.push({
+                sev: 'high',
+                title: `IKEv1 Aggressive Mode on Tunnel "${cur.id}"`,
+                desc: `IKEv1 Aggressive Mode exposes PSK hashes to offline dictionary attacks. Switch to <code>ike-version 2</code>.`
+              });
+            }
+          }
+          cur = null;
+          continue;
+        }
+        if (cur && /^set\s+/i.test(line)) {
+          const m = line.match(/^set\s+(\S+)\s+(.*)$/i);
+          if (!m) continue;
+          const k = m[1].toLowerCase();
+          const vals = parseMultiToken(m[2]);
+          cur.props[k] = vals;
+          if (k === 'name') cur.name = vals[0] || cur.id;
+          else if (k === 'srcintf') cur.srcintf = vals;
+          else if (k === 'dstintf') cur.dstintf = vals;
+          else if (k === 'srcaddr') cur.srcaddr = vals;
+          else if (k === 'dstaddr') cur.dstaddr = vals;
+          else if (k === 'service') cur.service = vals;
+          else if (k === 'action') cur.action = (vals[0] || '').toLowerCase();
+          else if (k === 'nat') cur.nat = (vals[0] || '').toLowerCase();
+          else if (k === 'logtraffic') cur.log = (vals[0] || '').toLowerCase();
+          else if (k === 'status') cur.status = (vals[0] || '').toLowerCase();
+          else if (['av-profile', 'ips-sensor', 'webfilter-profile', 'application-list'].includes(k)) cur.utm.push(`${k}=${vals[0]}`);
+        }
+      }
+      return { vendor: 'FortiOS (FortiGate)', rules, extraFindings: ipsecFindings };
+    }
+
+    function parsePaloAlto(text) {
+      const rules = [];
+      const extraFindings = [];
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      const extractBracketOrVal = (str, key) => {
+        const bm = str.match(new RegExp(`\\b${key}\\s+\\[([^\\]]+)\\]`, 'i'));
+        if (bm) return bm[1].trim().split(/\s+/);
+        const sm = str.match(new RegExp(`\\b${key}\\s+("[^"]+"|\\S+)`, 'i'));
+        return sm ? [stripQuotes(sm[1])] : [];
+      };
+
+      for (const line of lines) {
+        if (/set\s+rulebase\s+security\s+rules\s+/i.test(line)) {
+          const rm = line.match(/rules\s+("[^"]+"|\S+)\s+(.*)$/i);
+          if (!rm) continue;
+          const name = stripQuotes(rm[1]);
+          const body = rm[2];
+          const prof = extractBracketOrVal(body, 'group');
+          const logEnd = extractBracketOrVal(body, 'log-end')[0] || 'unset';
+          rules.push({
+            vendor: 'PAN-OS',
+            id: name,
+            name,
+            srcintf: extractBracketOrVal(body, 'from'),
+            dstintf: extractBracketOrVal(body, 'to'),
+            srcaddr: extractBracketOrVal(body, 'source'),
+            dstaddr: extractBracketOrVal(body, 'destination'),
+            service: [...extractBracketOrVal(body, 'application'), ...extractBracketOrVal(body, 'service')],
+            action: (extractBracketOrVal(body, 'action')[0] || 'allow').toLowerCase(),
+            nat: 'policy-nat',
+            log: logEnd === 'yes' ? 'all' : logEnd,
+            utm: prof.length ? [`group=${prof[0]}`] : [],
+            status: /\bdisabled\s+yes\b/i.test(body) ? 'disable' : 'enable'
+          });
+        } else if (/ike-crypto-profiles|ipsec-crypto-profiles/i.test(line)) {
+          if (/\b(des|3des|md5|group1|group2|group5)\b/i.test(line)) {
+            extraFindings.push({
+              sev: 'high',
+              title: 'Weak PAN-OS IKE/IPsec Crypto Profile',
+              desc: `Line contains deprecated algorithms/DH groups: <code>${ToolsUI.escapeHtml(line)}</code>`
+            });
+          }
+        }
+      }
+      return { vendor: 'Palo Alto (PAN-OS)', rules, extraFindings };
+    }
+
+    function runAudit() {
+      const text = $('fw-config').value;
+      const isPan = /set\s+rulebase\s+|set\s+network\s+ike/i.test(text) && !/config firewall policy/i.test(text);
+      const parsed = isPan ? parsePaloAlto(text) : parseFortiGate(text);
+      const findings = [...parsed.extraFindings];
+      let penalty = parsed.extraFindings.length * 18;
+
+      const RISKY_SVCS = /(^|\b)(rdp|ms-rdp|3389|ssh|telnet|smb|cifs|445|ms-sql|1433|mysql|3306|vnc|all|any)(\b|$)/i;
+      const UNTRUSTED = /(wan|untrust|ext|outside|internet|any)/i;
+
+      for (const r of parsed.rules) {
+        const ruleTag = `${r.id}${r.name !== r.id ? ' (' + r.name + ')' : ''}`;
+        if (r.status === 'disable') {
+          penalty += 3;
+          findings.push({ sev: 'info', title: `Disabled Stale Rule: ${ruleTag}`, desc: 'Rule is disabled in active policy table; purge dead objects during change review.' });
+          continue;
+        }
+        if (r.action === 'accept' || r.action === 'allow') {
+          const srcAll = r.srcaddr.some(a => /^(all|any)$/i.test(a));
+          const dstAll = r.dstaddr.some(a => /^(all|any)$/i.test(a));
+          const svcAll = r.service.some(s => /^(all|any)$/i.test(s));
+          const fromWan = r.srcintf.some(z => UNTRUSTED.test(z));
+
+          if (srcAll && dstAll && svcAll) {
+            penalty += 35;
+            findings.push({ sev: 'crit', title: `CRITICAL Any-Any-ALL Rule: ${ruleTag}`, desc: `Permits unrestricted traffic (<code>src: all</code>, <code>dst: all</code>, <code>service: ALL</code>) from <code>${r.srcintf.join(',')}</code> to <code>${r.dstintf.join(',')}</code>.` });
+          }
+
+          if (fromWan) {
+            const badSvcs = r.service.filter(s => RISKY_SVCS.test(s) && !/^(all|any)$/i.test(s));
+            if (badSvcs.length || svcAll) {
+              penalty += 22;
+              findings.push({ sev: 'high', title: `Exposed Inbound Management / DB Ports: ${ruleTag}`, desc: `Untrusted zone <code>${r.srcintf.join(',')}</code> allows sensitive services (<code>${ToolsUI.escapeHtml((badSvcs.length ? badSvcs : r.service).join(', '))}</code>) into <code>${r.dstintf.join(',')}</code>. Gate behind ZTNA / IPsec VPN.` });
+            }
+          }
+
+          if (r.utm.length === 0) {
+            penalty += 12;
+            findings.push({ sev: 'warn', title: `Missing UTM / Threat Inspection Profiles: ${ruleTag}`, desc: 'No AV/IPS/WebFilter or Security Profile Group attached to active allow policy.' });
+          }
+
+          if (r.log === 'disable' || r.log === 'no' || r.log === 'unset') {
+            penalty += 10;
+            findings.push({ sev: 'warn', title: `Traffic Logging Disabled / Missing: ${ruleTag}`, desc: 'SOC/SIEM blind spot: enable <code>logtraffic all</code> (FortiGate) or <code>log-end yes</code> (PAN-OS).' });
+          }
+        }
+      }
+
+      const score = Math.max(0, 100 - penalty);
+      $('st-score').textContent = score + '/100';
+      $('st-vendor').textContent = parsed.vendor;
+      $('st-rules').textContent = parsed.rules.length;
+      $('st-findings').textContent = findings.length;
+
+      const badgeCls = score >= 85 ? 'ok' : score >= 55 ? 'warn' : 'crit';
+      $('audit-badge').className = 't-badge ' + badgeCls;
+      $('audit-badge').textContent = score >= 85 ? 'Hardened' : score >= 55 ? 'Needs Hardening' : 'Critical Risk';
+
+      const sevToCss = { crit: 'crit', high: 'crit', warn: 'warn', info: 'info' };
+      $('fw-findings').innerHTML = findings.length ? findings.map(f =>
+        `<div class="finding-box ${sevToCss[f.sev] || 'info'}"><strong>${ToolsUI.escapeHtml(f.title)}:</strong> ${f.desc}</div>`
+      ).join('') : '<div class="finding-box ok"><strong>Passed:</strong> No policy or cryptographic violations found.</div>';
+
+      $('fw-rules-table').querySelector('tbody').innerHTML = parsed.rules.map(r => {
+        const actionCls = r.action === 'accept' || r.action === 'allow' ? 'warn' : 'ok';
+        return `<tr>
+          <td class="mono"><strong>${ToolsUI.escapeHtml(r.name)}</strong></td>
+          <td class="mono">${ToolsUI.escapeHtml(r.srcintf.join(','))} → ${ToolsUI.escapeHtml(r.dstintf.join(','))}</td>
+          <td class="mono">${ToolsUI.escapeHtml(r.srcaddr.join(','))} → ${ToolsUI.escapeHtml(r.dstaddr.join(','))}</td>
+          <td class="mono">${ToolsUI.escapeHtml(r.service.join(', '))}</td>
+          <td><span class="t-badge ${actionCls}">${ToolsUI.escapeHtml(r.action)}</span> • UTM:${r.utm.length ? 'ON' : 'NONE'} • Log:${ToolsUI.escapeHtml(r.log)}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="5">No firewall rules matched. Paste FortiOS or PAN-OS syntax.</td></tr>';
+
+      lastAuditJson = { vendor: parsed.vendor, score, rules: parsed.rules, findings };
+    }
+
+    function buildCli() {
+      const vendor = $('b-vendor').value;
+      const name = ($('b-name').value.trim() || 'Policy-Rule').replace(/\s+/g, '-');
+      const sz = $('b-src-zone').value.trim() || 'lan';
+      const dz = $('b-dst-zone').value.trim() || 'wan1';
+      const sc = $('b-src-cidr').value.trim() || '10.20.0.0/22';
+      const dc = $('b-dst-cidr').value.trim() || '172.16.40.0/24';
+      const peer = $('b-peer-ip').value.trim() || '203.0.113.25';
+      const svcs = $('b-svc').value.split(',').map(s => s.trim()).filter(Boolean);
+      const utm = $('b-utm').checked;
+      const log = $('b-log').checked;
+      const nat = $('b-nat').checked;
+      const ipsec = $('b-ipsec').checked;
+
+      const warns = [];
+      if (sc === '0.0.0.0/0' && dc === '0.0.0.0/0') warns.push('Blocked anti-pattern warning: both source & destination are 0.0.0.0/0.');
+      if (!log) warns.push('Compliance warning: disabling session logging prevents SOC audit visibility.');
+      $('cli-warnings').innerHTML = warns.map(w => `<div class="finding-box warn">${ToolsUI.escapeHtml(w)}</div>`).join('');
+      $('cli-badge').textContent = vendor === 'fortigate' ? 'FortiOS 7.4' : 'PAN-OS CLI';
+
+      let out = '';
+      if (vendor === 'fortigate') {
+        const svcList = svcs.map(s => `"${s}"`).join(' ') || '"HTTPS"';
+        const ipsecBlock = ipsec ? `
+# 1. Hardened IKEv2 AES-256-GCM / DH20 IPsec Tunnel
+config vpn ipsec phase1-interface
+    edit "${name}-P1"
+        set interface "${dz}"
+        set ike-version 2
+        set peertype any
+        set net-device disable
+        set proposal aes256gcm-prfsha384 aes256-sha256
+        set dpd on-idle
+        set dhgrp 20 19
+        set remote-gw ${peer}
+        set psksecret "<REPLACE_WITH_32_CHAR_RANDOM_PSK>"
+    next
+end
+config vpn ipsec phase2-interface
+    edit "${name}-P2"
+        set phase1name "${name}-P1"
+        set proposal aes256gcm aes256-sha256
+        set pfs enable
+        set dhgrp 20
+        set auto-negotiate enable
+        set src-subnet ${sc}
+        set dst-subnet ${dc}
+    next
+end
+config router static
+    edit 0
+        set dst ${dc}
+        set device "${name}-P1"
+    next
+end\n` : '';
+
+        out = `# FortiGate FortiOS 7.4 Least-Privilege Configuration
+config firewall address
+    edit "NET_${sc.replace(/[/.]/g, '_')}"
+        set subnet ${sc}
+    next
+    edit "NET_${dc.replace(/[/.]/g, '_')}"
+        set subnet ${dc}
+    next
+end
+${ipsecBlock}
+# ${ipsec ? '2' : '1'}. Security Policy
+config firewall policy
+    edit 0
+        set name "${name}"
+        set srcintf "${sz}"
+        set dstintf "${ipsec ? name + '-P1' : dz}"
+        set srcaddr "NET_${sc.replace(/[/.]/g, '_')}"
+        set dstaddr "NET_${dc.replace(/[/.]/g, '_')}"
+        set action accept
+        set schedule "always"
+        set service ${svcList}
+        set nat ${nat ? 'enable' : 'disable'}
+        set logtraffic ${log ? 'all' : 'disable'}${utm ? `\n        set utm-status enable\n        set av-profile "default"\n        set ips-sensor "protect_internal"\n        set ssl-ssh-profile "certificate-inspection"` : ''}
+        set comments "Generated via umarsofiyaan.github.io/firewall-auditor"
+    next
+end`;
+      } else {
+        const apps = svcs.map(s => s.toLowerCase()).join(' ') || 'ssl dns';
+        const ipsecPan = ipsec ? `
+# Hardened IKEv2 + IPsec Crypto Profiles (PAN-OS)
+set network ike crypto-profiles ike-crypto-profiles "${name}-IKEv2" encryption aes-256-gcm hash sha384 dh-group group20 lifetime hours 8
+set network ike crypto-profiles ipsec-crypto-profiles "${name}-IPsec" esp encryption aes-256-gcm esp authentication sha256 dh-group group20 lifetime hours 1
+set network ike gateway "${name}-GW" protocol ikev2 ike-crypto-profile "${name}-IKEv2" protocol version ikev2 peer-address ip ${peer} authentication pre-shared-key key "<REPLACE_PSK>"
+set network tunnel ipsec "${name}-Tunnel" auto-key ike-gateway "${name}-GW" ipsec-crypto-profile "${name}-IPsec" tunnel-interface tunnel.10\n` : '';
+
+        out = `# Palo Alto PAN-OS Least-Privilege Configuration
+set address "NET_${sc.replace(/[/.]/g, '_')}" ip-netmask ${sc}
+set address "NET_${dc.replace(/[/.]/g, '_')}" ip-netmask ${dc}
+${ipsecPan}
+set rulebase security rules "${name}" from ${sz} to ${dz} source "NET_${sc.replace(/[/.]/g, '_')}" destination "NET_${dc.replace(/[/.]/g, '_')}" application [ ${apps} ] service application-default action allow ${utm ? 'profile-setting group "Strict-Threat-Profile" ' : ''}log-end ${log ? 'yes' : 'no'}${nat ? `\nset rulebase nat rules "${name}-SNAT" from ${sz} to ${dz} source "NET_${sc.replace(/[/.]/g, '_')}" destination "NET_${dc.replace(/[/.]/g, '_')}" source-translation dynamic-ip-and-port interface-address interface ethernet1/1` : ''}`;
+      }
+
+      $('cli-output').textContent = out;
+    }
+
+    $('tab-auditor').addEventListener('click', () => {
+      $('tab-auditor').classList.add('active'); $('tab-builder').classList.remove('active');
+      $('view-auditor').style.display = 'grid'; $('view-builder').style.display = 'none';
+    });
+    $('tab-builder').addEventListener('click', () => {
+      $('tab-builder').classList.add('active'); $('tab-auditor').classList.remove('active');
+      $('view-builder').style.display = 'grid'; $('view-auditor').style.display = 'none';
+      buildCli();
+    });
+
+    $('btn-smp-fgt').addEventListener('click', () => {
+      $('btn-smp-fgt').classList.add('active'); $('btn-smp-pan').classList.remove('active');
+      $('fw-config').value = SAMPLE_FGT; runAudit();
+    });
+    $('btn-smp-pan').addEventListener('click', () => {
+      $('btn-smp-pan').classList.add('active'); $('btn-smp-fgt').classList.remove('active');
+      $('fw-config').value = SAMPLE_PAN; runAudit();
+    });
+
+    $('btn-run-audit').addEventListener('click', () => { runAudit(); ToolsUI.toast('Firewall audit completed'); });
+    $('fw-config').addEventListener('input', runAudit);
+    $('btn-dl-report').addEventListener('click', () => ToolsUI.downloadFile('firewall_audit_report.json', JSON.stringify(lastAuditJson, null, 2), 'application/json'));
+
+    document.querySelectorAll('#view-builder input, #view-builder select').forEach(el => {
+      el.addEventListener('input', buildCli);
+      el.addEventListener('change', buildCli);
+    });
+    $('btn-build-cli').addEventListener('click', () => { buildCli(); ToolsUI.toast('Hardened CLI generated'); });
+    $('btn-copy-cli').addEventListener('click', () => ToolsUI.copyText($('cli-output').textContent, $('btn-copy-cli')));
+    $('btn-dl-cli').addEventListener('click', () => ToolsUI.downloadFile('firewall_hardened_cli.txt', $('cli-output').textContent, 'text/plain'));
+
+    $('fw-config').value = SAMPLE_FGT;
+    runAudit();
+    buildCli();
+  })();
+  </script>
+</body>
+</html>

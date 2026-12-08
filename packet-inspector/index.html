@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Client-Side PCAP Decoder, Packet Frame &amp; MTU/MSS Calculator — Mohammad Umar</title>
+  <meta name="description" content="Real browser ArrayBuffer binary Libpcap .pcap decoder and raw hex Ethernet/IPv4/TCP/UDP/DNS/ICMP/ARP inspector plus IPsec/PPPoE MTU & TCP MSS clamp calculator.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools.css">
+</head>
+<body>
+  <canvas id="three-canvas"></canvas>
+
+  <nav class="nav" id="nav">
+    <a href="../index.html" class="nav-logo">US<span>.</span></a>
+    <ul class="nav-links">
+      <li><a href="../index.html#tools">Admin Tools</a></li>
+      <li><a href="../m365-offboarding/">M365 Offboarding</a></li>
+      <li><a href="../m365-message-trace/">Message Trace</a></li>
+      <li><a href="../firewall-auditor/">Firewall Auditor</a></li>
+    </ul>
+    <a href="../index.html#labs" class="nav-cta">All Labs</a>
+  </nav>
+
+  <main class="tool-main">
+    <header class="tool-hero">
+      <div class="tool-eyebrow">
+        <a href="../index.html#tools">← Technical Portfolio</a>
+        <span>•</span>
+        <span>Packet &amp; Network Engineering</span>
+      </div>
+      <h1 class="tool-title">Binary PCAP &amp; <em>Packet Frame Inspector</em></h1>
+      <p class="tool-lead">
+        100% browser-based <code>ArrayBuffer</code> wire decoder — drop any real Libpcap <code>.pcap</code> file or paste raw Ethernet/IP hex bytes. Parses L2 Ethernet II, L3 IPv4 (flags, DF/MF, TTL, checksum verification), TCP options (<code>MSS</code>, Window Scale, Flags), UDP + RFC 1035 DNS queries/answers, ICMP PMTUD Next-Hop MTU, and includes an IPsec/GRE MTU &amp; TCP MSS clamp calculator.
+      </p>
+    </header>
+
+    <div class="tab-pills" style="margin-bottom:1.1rem;">
+      <button type="button" class="tab-pill active" id="tab-pcap">PCAP &amp; Raw Frame Wire Decoder</button>
+      <button type="button" class="tab-pill" id="tab-mtu">IPv4 CIDR &amp; IPsec MTU / MSS Calculator</button>
+    </div>
+
+    <!-- MODE 1: PACKET DECODER -->
+    <div id="view-pcap" class="tool-layout">
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>1. Capture Input (.pcap Binary or Hex)</h2>
+          <button type="button" class="t-btn" id="btn-dl-pcap">Download Synthetic .pcap</button>
+        </div>
+
+        <div class="dropzone" id="pcap-drop">
+          <strong>Drop a <code>.pcap</code> file here</strong> or click to browse (supports LE/BE Libpcap microsecond &amp; nanosecond captures — processed locally in RAM)
+          <input type="file" id="pcap-file" accept=".pcap,.cap" style="display:none;">
+        </div>
+
+        <div class="tab-pills" style="margin-top:.9rem; margin-bottom:.75rem;">
+          <button type="button" class="tab-pill active" id="pkt-dns">Sample .pcap: DNS + TCP + ICMP Capture</button>
+          <button type="button" class="tab-pill" id="pkt-hex-btn">Raw Single Frame Hex</button>
+        </div>
+
+        <div class="field">
+          <label for="hex-input">Raw Frame Hex Bytes (Auto-ignores offsets/ASCII if pasting <code>xxd</code> or Wireshark hex)</label>
+          <textarea id="hex-input" class="mono" rows="7" placeholder="Paste raw Ethernet II or IPv4 hex bytes here..."></textarea>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="t-btn t-btn-primary" id="btn-decode-hex">Decode Hex Frame</button>
+          <button type="button" class="t-btn" id="btn-load-sample">Reload Built-in 4-Packet .pcap</button>
+        </div>
+
+        <div class="tool-card-head" style="margin-top:1.1rem;">
+          <h2>Packet List (<span id="pkt-count">0</span> frames)</h2>
+          <input id="pkt-filter" type="text" placeholder="Filter protocol or IP..." style="width:180px; background:rgba(255,255,255,.04); border:1px solid var(--border); color:#fff; padding:.35rem .6rem; border-radius:8px; font-size:.78rem;">
+        </div>
+        <div style="overflow-x:auto; max-height:310px; overflow-y:auto;">
+          <table class="result-table" id="pkt-list-table">
+            <thead><tr><th>#</th><th>Time</th><th>Source → Dest</th><th>Proto</th><th>Len</th><th>Info</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>2. Dissected Protocol Layers</h2>
+          <span class="t-badge ok" id="pkt-badge">Ready</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box"><span class="stat-k">Wire Length</span><span class="stat-v" id="st-len">—</span></div>
+          <div class="stat-box"><span class="stat-k">L3 / L4 Proto</span><span class="stat-v" id="st-proto">—</span></div>
+          <div class="stat-box"><span class="stat-k">IPv4 Header Csum</span><span class="stat-v" id="st-csum">—</span></div>
+          <div class="stat-box"><span class="stat-k">TTL / TCP MSS</span><span class="stat-v" id="st-mss">—</span></div>
+        </div>
+
+        <div id="layer-tree"></div>
+
+        <div class="tool-card-head" style="margin-top:1rem;">
+          <h2>Wire Hex &amp; ASCII Dump</h2>
+        </div>
+        <div class="code-output" id="hex-dump" style="max-height:220px;"></div>
+      </section>
+    </div>
+
+    <!-- MODE 2: CIDR & IPSEC MTU/MSS CALCULATOR -->
+    <div id="view-mtu" class="tool-layout" style="display:none;">
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>1. IPv4 Subnet &amp; Tunnel Overhead Inputs</h2>
+          <span class="t-badge ok">Exact RFC Math</span>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="cidr-in">IPv4 Address / Prefix (CIDR)</label>
+            <input id="cidr-in" class="mono" type="text" value="10.20.14.37/22">
+          </div>
+          <div class="field">
+            <label for="phys-mtu">Physical WAN Link MTU (bytes)</label>
+            <input id="phys-mtu" class="mono" type="number" value="1500" min="576" max="9000">
+          </div>
+          <div class="field">
+            <label for="wan-encap">WAN Access Encapsulation</label>
+            <select id="wan-encap">
+              <option value="0">Standard Ethernet / Fiber (0B overhead)</option>
+              <option value="8">PPPoE Broadband (8B PPPoE + PPP)</option>
+              <option value="4">802.1Q VLAN Trunk (4B)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tun-type">Overlay / VPN Tunnel Protocol</label>
+            <select id="tun-type">
+              <option value="ipsec-natt-gcm">IPsec Tunnel + NAT-T UDP/4500 (AES-256-GCM)</option>
+              <option value="ipsec-esp-gcm">IPsec Tunnel Direct ESP (AES-256-GCM)</option>
+              <option value="ipsec-natt-cbc">IPsec Tunnel + NAT-T (AES-256-CBC + SHA-256)</option>
+              <option value="gre-ipsec">GRE over IPsec Transport</option>
+              <option value="wireguard">WireGuard (UDP + ChaCha20Poly1305)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="tool-card-head" style="margin-top:1.2rem;">
+          <h2>2. IPv4 CIDR Host Breakdown</h2>
+        </div>
+        <table class="result-table" id="cidr-table">
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>2. Recommended Tunnel MTU &amp; TCP MSS Clamp</h2>
+          <span class="t-badge ok" id="mtu-badge">No Fragmentation</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box"><span class="stat-k">Effective Tunnel MTU</span><span class="stat-v" id="st-tmtu">—</span></div>
+          <div class="stat-box"><span class="stat-k">Clamp TCP MSS To</span><span class="stat-v" id="st-tmss">—</span></div>
+          <div class="stat-box"><span class="stat-k">Encap Overhead</span><span class="stat-v" id="st-oh">—</span></div>
+          <div class="stat-box"><span class="stat-k">TCP Max Payload</span><span class="stat-v" id="st-pay">—</span></div>
+        </div>
+
+        <div class="finding-box info" id="mtu-note"></div>
+
+        <div class="tool-card-head" style="margin-top:1rem;">
+          <h2>Ready-to-Apply Router / Firewall MSS Clamp CLI</h2>
+          <button type="button" class="t-btn" id="btn-copy-mss">Copy CLI</button>
+        </div>
+        <div class="code-output" id="mss-cli"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="../js/tools-common.js"></script>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    let currentPackets = [];
+    let currentPcapBuffer = null;
+
+    const hex = (b, pad = 2) => b.toString(16).padStart(pad, '0');
+    const macFmt = (u8, off) => Array.from(u8.subarray(off, off + 6)).map(b => hex(b)).join(':');
+    const ipFmt = (u8, off) => `${u8[off]}.${u8[off+1]}.${u8[off+2]}.${u8[off+3]}`;
+    const u16 = (u8, off) => (u8[off] << 8) | u8[off + 1];
+    const u32 = (u8, off) => ((u8[off] << 24) | (u8[off+1] << 16) | (u8[off+2] << 8) | u8[off+3]) >>> 0;
+
+    function verifyIpv4Checksum(u8, ipOff, ihl) {
+      let sum = 0;
+      for (let i = 0; i < ihl; i += 2) {
+        sum += u16(u8, ipOff + i);
+      }
+      while (sum > 0xffff) sum = (sum & 0xffff) + (sum >>> 16);
+      return (~sum & 0xffff) === 0;
+    }
+
+    function computeIpv4Checksum(u8, ipOff, ihl) {
+      let sum = 0;
+      for (let i = 0; i < ihl; i += 2) {
+        if (i === 10) continue;
+        sum += u16(u8, ipOff + i);
+      }
+      while (sum > 0xffff) sum = (sum & 0xffff) + (sum >>> 16);
+      return (~sum & 0xffff);
+    }
+
+    function parseDnsName(u8, dnsOff, ptr) {
+      const labels = [];
+      let cur = ptr;
+      let jumped = false;
+      let safety = 0;
+      while (cur < u8.length && safety++ < 64) {
+        const len = u8[cur];
+        if (len === 0) { if (!jumped) cur++; break; }
+        if ((len & 0xc0) === 0xc0) {
+          const offset = ((len & 0x3f) << 8) | u8[cur + 1];
+          if (!jumped) ptr = cur + 2;
+          jumped = true;
+          cur = dnsOff + offset;
+        } else {
+          cur++;
+          labels.push(String.fromCharCode(...u8.subarray(cur, cur + len)));
+          cur += len;
+        }
+      }
+      return { name: labels.join('.') || '.', next: jumped ? ptr : cur };
+    }
+
+    function decodeFrame(u8, idx = 1, tsStr = '0.000000s', rawIpOnly = false) {
+      const layers = [];
+      let proto = 'ETH';
+      let src = '—', dst = '—', info = '';
+      let ipCsumOk = null, ttl = null, tcpMss = null;
+
+      let l3Off = 0;
+      if (!rawIpOnly && u8.length >= 14) {
+        const dstMac = macFmt(u8, 0);
+        const srcMac = macFmt(u8, 6);
+        let ethType = u16(u8, 12);
+        let vlanInfo = '';
+        l3Off = 14;
+        if (ethType === 0x8100 && u8.length >= 18) {
+          const tci = u16(u8, 14);
+          vlanInfo = ` • 802.1Q VLAN ${tci & 0x0fff}`;
+          ethType = u16(u8, 16);
+          l3Off = 18;
+        }
+        const ethName = ethType === 0x0800 ? 'IPv4 (0x0800)' : ethType === 0x0806 ? 'ARP (0x0806)' : ethType === 0x86dd ? 'IPv6 (0x86dd)' : `0x${hex(ethType, 4)}`;
+        layers.push({
+          title: `Layer 2 — Ethernet II (${u8.length} bytes wire)`,
+          rows: [
+            ['Destination MAC', dstMac],
+            ['Source MAC', srcMac],
+            ['EtherType', ethName + vlanInfo]
+          ]
+        });
+
+        if (ethType === 0x0806 && u8.length >= l3Off + 28) {
+          const op = u16(u8, l3Off + 6);
+          src = ipFmt(u8, l3Off + 14);
+          dst = ipFmt(u8, l3Off + 24);
+          proto = 'ARP';
+          info = op === 1 ? `Who has ${dst}? Tell ${src}` : `${src} is at ${macFmt(u8, l3Off + 8)}`;
+          layers.push({
+            title: 'Layer 2/3 — Address Resolution Protocol (ARP)',
+            rows: [
+              ['Opcode', op === 1 ? 'Request (1)' : 'Reply (2)'],
+              ['Sender MAC / IP', `${macFmt(u8, l3Off + 8)} / ${src}`],
+              ['Target MAC / IP', `${macFmt(u8, l3Off + 18)} / ${dst}`]
+            ]
+          });
+          return { idx, tsStr, raw: u8, proto, src, dst, len: u8.length, info, ipCsumOk, ttl, tcpMss, layers };
+        }
+        if (ethType !== 0x0800) {
+          return { idx, tsStr, raw: u8, proto: ethName, src: srcMac, dst: dstMac, len: u8.length, info: 'Non-IPv4 EtherType', ipCsumOk, ttl, tcpMss, layers };
+        }
+      }
+
+      // L3 IPv4
+      if (u8.length >= l3Off + 20 && (u8[l3Off] >> 4) === 4) {
+        const verIhl = u8[l3Off];
+        const ihl = (verIhl & 0x0f) * 4;
+        const totLen = u16(u8, l3Off + 2);
+        const ipId = u16(u8, l3Off + 4);
+        const flagsFrag = u16(u8, l3Off + 6);
+        const df = !!(flagsFrag & 0x4000);
+        const mf = !!(flagsFrag & 0x2000);
+        const fragOff = (flagsFrag & 0x1fff) * 8;
+        ttl = u8[l3Off + 8];
+        const ipProto = u8[l3Off + 9];
+        const hdrCsum = u16(u8, l3Off + 10);
+        ipCsumOk = verifyIpv4Checksum(u8, l3Off, ihl);
+        src = ipFmt(u8, l3Off + 12);
+        dst = ipFmt(u8, l3Off + 16);
+
+        const pMap = { 1: 'ICMP', 6: 'TCP', 17: 'UDP', 47: 'GRE', 50: 'ESP' };
+        proto = pMap[ipProto] || `IP-Proto-${ipProto}`;
+
+        layers.push({
+          title: `Layer 3 — IPv4 (${src} → ${dst}, IHL=${ihl}B)`,
+          rows: [
+            ['Source / Dest IP', `${src} → ${dst}`],
+            ['Identification / Total Len', `0x${hex(ipId, 4)} (${ipId}) / ${totLen} bytes`],
+            ['Flags & Offset', `DF=${df ? '1 (Don\'t Fragment)' : '0'}, MF=${mf ? '1' : '0'}, Offset=${fragOff}`],
+            ['TTL / Protocol', `${ttl} / ${proto} (${ipProto})`],
+            ['Header Checksum', `0x${hex(hdrCsum, 4)} (${ipCsumOk ? 'VALID' : 'BAD CHECKSUM'})`]
+          ]
+        });
+
+        const l4Off = l3Off + ihl;
+        if (ipProto === 6 && u8.length >= l4Off + 20) {
+          const sp = u16(u8, l4Off);
+          const dp = u16(u8, l4Off + 2);
+          const seq = u32(u8, l4Off + 4);
+          const ack = u32(u8, l4Off + 8);
+          const dataOff = (u8[l4Off + 12] >> 4) * 4;
+          const fl = u8[l4Off + 13];
+          const flags = [];
+          if (fl & 0x02) flags.push('SYN');
+          if (fl & 0x10) flags.push('ACK');
+          if (fl & 0x01) flags.push('FIN');
+          if (fl & 0x04) flags.push('RST');
+          if (fl & 0x08) flags.push('PSH');
+          if (fl & 0x20) flags.push('URG');
+          const win = u16(u8, l4Off + 14);
+
+          // Parse TCP Options
+          const optNotes = [];
+          let o = l4Off + 20;
+          const optEnd = Math.min(u8.length, l4Off + dataOff);
+          while (o < optEnd) {
+            const kind = u8[o];
+            if (kind === 0) break;
+            if (kind === 1) { optNotes.push('NOP'); o++; continue; }
+            if (o + 1 >= optEnd) break;
+            const olen = u8[o + 1];
+            if (olen < 2 || o + olen > optEnd) break;
+            if (kind === 2 && olen === 4) { tcpMss = u16(u8, o + 2); optNotes.push(`MSS=${tcpMss}`); }
+            else if (kind === 3 && olen === 3) optNotes.push(`WScale=${1 << u8[o + 2]}`);
+            else if (kind === 4) optNotes.push('SACK_PERM');
+            else optNotes.push(`Opt${kind}(${olen}B)`);
+            o += olen;
+          }
+
+          info = `${sp} → ${dp} [${flags.join(', ') || 'NONE'}] Seq=${seq} Win=${win}${tcpMss ? ' MSS=' + tcpMss : ''}`;
+          layers.push({
+            title: `Layer 4 — TCP (${sp} → ${dp})`,
+            rows: [
+              ['Ports', `${sp} → ${dp}`],
+              ['Flags', flags.join(', ') || 'None'],
+              ['Seq / Ack', `${seq} / ${ack}`],
+              ['Window / Header Len', `${win} bytes / ${dataOff} bytes`],
+              ['TCP Options', optNotes.length ? optNotes.join(', ') : 'None']
+            ]
+          });
+        } else if (ipProto === 17 && u8.length >= l4Off + 8) {
+          const sp = u16(u8, l4Off);
+          const dp = u16(u8, l4Off + 2);
+          const ulen = u16(u8, l4Off + 4);
+          info = `UDP ${sp} → ${dp} Len=${ulen}`;
+          layers.push({
+            title: `Layer 4 — UDP (${sp} → ${dp})`,
+            rows: [
+              ['Ports', `${sp} → ${dp}`],
+              ['Length / Checksum', `${ulen} bytes / 0x${hex(u16(u8, l4Off + 6), 4)}`]
+            ]
+          });
+          // DNS Decode if port 53
+          const dnsOff = l4Off + 8;
+          if ((sp === 53 || dp === 53) && u8.length >= dnsOff + 12) {
+            proto = 'DNS';
+            const txId = u16(u8, dnsOff);
+            const dFlags = u16(u8, dnsOff + 2);
+            const isResp = !!(dFlags & 0x8000);
+            const rcode = dFlags & 0x0f;
+            const qd = u16(u8, dnsOff + 4);
+            const an = u16(u8, dnsOff + 6);
+            let p = dnsOff + 12;
+            const queries = [];
+            for (let q = 0; q < qd && p < u8.length; q++) {
+              const res = parseDnsName(u8, dnsOff, p);
+              const qt = p + 2 <= u8.length ? u16(u8, res.next) : 1;
+              p = res.next + 4;
+              const qtMap = { 1: 'A', 28: 'AAAA', 15: 'MX', 16: 'TXT', 5: 'CNAME', 12: 'PTR' };
+              queries.push(`${qtMap[qt] || qt} ${res.name}`);
+            }
+            const answers = [];
+            for (let a = 0; a < an && p + 10 < u8.length; a++) {
+              const rname = parseDnsName(u8, dnsOff, p);
+              p = rname.next;
+              const rtype = u16(u8, p);
+              const rttl = u32(u8, p + 4);
+              const rdlen = u16(u8, p + 8);
+              p += 10;
+              let rdata = `${rdlen}B`;
+              if (rtype === 1 && rdlen === 4 && p + 4 <= u8.length) rdata = ipFmt(u8, p);
+              answers.push(`${rname.name} -> ${rdata} (TTL ${rttl}s)`);
+              p += rdlen;
+            }
+            info = `${isResp ? 'Response' : 'Query'} 0x${hex(txId, 4)}: ${queries.join(', ')}${answers.length ? ' => ' + answers[0] : ''}`;
+            layers.push({
+              title: `Layer 7 — DNS (${isResp ? 'Response' : 'Standard Query'})`,
+              rows: [
+                ['Transaction ID', `0x${hex(txId, 4)} • RCODE=${rcode}`],
+                ['Question(s)', queries.join('; ') || '—'],
+                ['Answer(s)', answers.join('; ') || 'None']
+              ]
+            });
+          }
+        } else if (ipProto === 1 && u8.length >= l4Off + 8) {
+          const type = u8[l4Off];
+          const code = u8[l4Off + 1];
+          const nextMtu = (type === 3 && code === 4) ? u16(u8, l4Off + 6) : null;
+          let desc = `Type ${type} Code ${code}`;
+          if (type === 8) desc = 'Echo (Ping) Request';
+          else if (type === 0) desc = 'Echo (Ping) Reply';
+          else if (type === 3 && code === 4) desc = `Fragmentation Needed (PMTUD) — Next-Hop MTU = ${nextMtu}B`;
+          else if (type === 11) desc = 'Time-to-Live Exceeded in Transit';
+          info = desc;
+          layers.push({
+            title: `Layer 3/4 — ICMP (${desc})`,
+            rows: [
+              ['Type / Code', `${type} / ${code} (${desc})`],
+              ['Next-Hop MTU / ID-Seq', nextMtu ? `${nextMtu} bytes` : `ID=${u16(u8, l4Off + 4)} Seq=${u16(u8, l4Off + 6)}`]
+            ]
+          });
+        }
+      }
+      return { idx, tsStr, raw: u8, proto, src, dst, len: u8.length, info, ipCsumOk, ttl, tcpMss, layers };
+    }
+
+    function parsePcapArrayBuffer(buf) {
+      const dv = new DataView(buf);
+      if (buf.byteLength < 24) throw new Error('File too short for Libpcap global header.');
+      const magicLE = dv.getUint32(0, true);
+      const magicBE = dv.getUint32(0, false);
+      let le = true;
+      let nano = false;
+      if (magicLE === 0xa1b2c3d4 || magicLE === 0xa1b23c4d) { le = true; nano = (magicLE === 0xa1b23c4d); }
+      else if (magicBE === 0xa1b2c3d4 || magicBE === 0xa1b23c4d) { le = false; nano = (magicBE === 0xa1b23c4d); }
+      else throw new Error('Invalid Libpcap magic header (expected 0xa1b2c3d4; pcapng should be converted or exported as classic pcap).');
+
+      const linkType = dv.getUint32(20, le);
+      const rawIpOnly = (linkType === 101 || linkType === 228 || linkType === 12);
+      const pkts = [];
+      let off = 24;
+      let baseTs = null;
+      let i = 1;
+
+      while (off + 16 <= buf.byteLength) {
+        const tsSec = dv.getUint32(off, le);
+        const tsSub = dv.getUint32(off + 4, le);
+        const inclLen = dv.getUint32(off + 8, le);
+        off += 16;
+        if (off + inclLen > buf.byteLength) break;
+        const tsFloat = tsSec + tsSub / (nano ? 1e9 : 1e6);
+        if (baseTs === null) baseTs = tsFloat;
+        const rel = (tsFloat - baseTs).toFixed(6) + 's';
+        const frame = new Uint8Array(buf.slice(off, off + inclLen));
+        pkts.push(decodeFrame(frame, i++, rel, rawIpOnly));
+        off += inclLen;
+      }
+      return pkts;
+    }
+
+    // Build genuine multi-packet binary Libpcap file in memory!
+    function buildSyntheticPcap() {
+      const makeEth = (srcM, dstM) => [...dstM, ...srcM, 0x08, 0x00];
+      const finalizeIp = (hdrAndPay, proto, srcIp, dstIp, df = true, id = 0x4210) => {
+        const tot = 20 + hdrAndPay.length;
+        const ip = [
+          0x45, 0x00, (tot >> 8) & 0xff, tot & 0xff,
+          (id >> 8) & 0xff, id & 0xff, df ? 0x40 : 0x00, 0x00,
+          64, proto, 0x00, 0x00,
+          ...srcIp, ...dstIp
+        ];
+        const csum = computeIpv4Checksum(new Uint8Array(ip), 0, 20);
+        ip[10] = (csum >> 8) & 0xff; ip[11] = csum & 0xff;
+        return new Uint8Array([...makeEth([0x00,0x11,0x22,0x33,0x44,0x55], [0xaa,0xbb,0xcc,0xdd,0xee,0x01]), ...ip, ...hdrAndPay]);
+      };
+
+      const encodeDnsQName = host => {
+        const out = [];
+        host.split('.').forEach(lbl => { out.push(lbl.length); for (const ch of lbl) out.push(ch.charCodeAt(0)); });
+        out.push(0);
+        return out;
+      };
+
+      // Packet 1: TCP SYN with MSS=1460
+      const tcpSyn = [
+        0xd4, 0x31, 0x01, 0xbb, // 54321 -> 443
+        0x1a, 0x2b, 0x3c, 0x4d, // seq
+        0x00, 0x00, 0x00, 0x00, // ack
+        0x70, 0x02, 0xfa, 0xf0, // dataOff=28B (7 words), SYN, win 64240
+        0x00, 0x00, 0x00, 0x00,
+        0x02, 0x04, 0x05, 0xb4, // Opt MSS=1460
+        0x04, 0x02, 0x03, 0x03, // SACK, WScale
+        0x08
+      ];
+      // Trim options accurately to 8 bytes -> total 28 bytes
+      const tcpSyn28 = tcpSyn.slice(0, 28);
+      const pkt1 = finalizeIp(tcpSyn28, 6, [10,20,5,18], [52,96,165,130], true, 0x1001);
+
+      // Packet 2: DNS A Query for outlook.office365.com
+      const qname = encodeDnsQName('outlook.office365.com');
+      const dnsQ = [0xab, 0xcd, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, ...qname, 0x00, 0x01, 0x00, 0x01];
+      const udpLenQ = 8 + dnsQ.length;
+      const pkt2 = finalizeIp([0xc3, 0x50, 0x00, 0x35, (udpLenQ >> 8) & 0xff, udpLenQ & 0xff, 0x00, 0x00, ...dnsQ], 17, [10,20,5,18], [10,20,0,10], false, 0x1002);
+
+      // Packet 3: DNS A Response with Answer 52.96.165.130
+      const dnsR = [0xab, 0xcd, 0x81, 0x80, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, ...qname, 0x00, 0x01, 0x00, 0x01, 0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x04, 52, 96, 165, 130];
+      const udpLenR = 8 + dnsR.length;
+      const pkt3 = finalizeIp([0x00, 0x35, 0xc3, 0x50, (udpLenR >> 8) & 0xff, udpLenR & 0xff, 0x00, 0x00, ...dnsR], 17, [10,20,0,10], [10,20,5,18], false, 0x1003);
+
+      // Packet 4: ICMP Type 3 Code 4 Fragmentation Needed (Next-Hop MTU 1380 over IPsec!)
+      const icmpPmtud = [0x03, 0x04, 0x00, 0x00, 0x00, 0x00, 0x05, 0x64, ...pkt1.slice(14, 42)];
+      const pkt4 = finalizeIp(icmpPmtud, 1, [203,0,113,1], [10,20,5,18], true, 0x1004);
+
+      const frames = [pkt1, pkt2, pkt3, pkt4];
+      const totalSize = 24 + frames.reduce((s, f) => s + 16 + f.length, 0);
+      const out = new ArrayBuffer(totalSize);
+      const dv = new DataView(out);
+      const bytes = new Uint8Array(out);
+
+      // Global Libpcap LE header
+      dv.setUint32(0, 0xa1b2c3d4, true);
+      dv.setUint16(4, 2, true);
+      dv.setUint16(6, 4, true);
+      dv.setUint32(16, 65535, true);
+      dv.setUint32(20, 1, true); // DLT_EN10MB
+
+      let off = 24;
+      const baseSec = 1765180800;
+      frames.forEach((f, idx) => {
+        dv.setUint32(off, baseSec, true);
+        dv.setUint32(off + 4, idx * 42500, true);
+        dv.setUint32(off + 8, f.length, true);
+        dv.setUint32(off + 12, f.length, true);
+        bytes.set(f, off + 16);
+        off += 16 + f.length;
+      });
+      return out;
+    }
+
+    function formatHexDump(u8) {
+      const lines = [];
+      for (let i = 0; i < u8.length; i += 16) {
+        const slice = u8.subarray(i, i + 16);
+        const h = Array.from(slice).map(b => hex(b)).join(' ').padEnd(47, ' ');
+        const asc = Array.from(slice).map(b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : '.').join('');
+        lines.push(`${hex(i, 4)}  ${h}  ${asc}`);
+      }
+      return lines.join('\n');
+    }
+
+    function selectPacket(pkt) {
+      $('st-len').textContent = pkt.len + ' B';
+      $('st-proto').textContent = pkt.proto;
+      $('st-csum').textContent = pkt.ipCsumOk === null ? 'N/A' : (pkt.ipCsumOk ? 'VALID' : 'BAD');
+      $('st-mss').textContent = `${pkt.ttl ?? '—'} / ${pkt.tcpMss ?? '—'}`;
+      $('pkt-badge').className = 't-badge ' + (pkt.ipCsumOk === false ? 'crit' : 'ok');
+      $('pkt-badge').textContent = `Frame #${pkt.idx} (${pkt.proto})`;
+
+      $('layer-tree').innerHTML = pkt.layers.map(l => `
+        <div class="finding-box info" style="margin-bottom:.75rem;">
+          <strong>${ToolsUI.escapeHtml(l.title)}</strong>
+          <table class="result-table" style="margin-top:.4rem;">
+            <tbody>
+              ${l.rows.map(([k, v]) => `<tr><td style="width:36%; color:var(--dim);">${ToolsUI.escapeHtml(k)}</td><td class="mono">${ToolsUI.escapeHtml(String(v))}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      `).join('');
+
+      $('hex-dump').textContent = formatHexDump(pkt.raw);
+      $('hex-input').value = Array.from(pkt.raw).map(b => hex(b)).join(' ');
+    }
+
+    function renderPacketList() {
+      const q = $('pkt-filter').value.trim().toLowerCase();
+      const filtered = currentPackets.filter(p => !q || (`${p.proto} ${p.src} ${p.dst} ${p.info}`).toLowerCase().includes(q));
+      $('pkt-count').textContent = filtered.length;
+      const tbody = $('pkt-list-table').querySelector('tbody');
+      tbody.innerHTML = filtered.map(p => `
+        <tr data-idx="${p.idx}" style="cursor:pointer;">
+          <td>${p.idx}</td>
+          <td class="mono">${p.tsStr}</td>
+          <td class="mono">${ToolsUI.escapeHtml(p.src)} → ${ToolsUI.escapeHtml(p.dst)}</td>
+          <td><span class="t-badge ok">${ToolsUI.escapeHtml(p.proto)}</span></td>
+          <td>${p.len}</td>
+          <td class="mono">${ToolsUI.escapeHtml(p.info)}</td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('tr').forEach(tr => {
+        tr.addEventListener('click', () => {
+          const found = currentPackets.find(x => x.idx === Number(tr.dataset.idx));
+          if (found) selectPacket(found);
+        });
+      });
+    }
+
+    function loadBuiltInPcap() {
+      currentPcapBuffer = buildSyntheticPcap();
+      currentPackets = parsePcapArrayBuffer(currentPcapBuffer);
+      renderPacketList();
+      if (currentPackets[0]) selectPacket(currentPackets[0]);
+    }
+
+    function parseHexInput() {
+      const cleaned = $('hex-input').value
+        .split(/\r?\n/)
+        .map(line => line.replace(/^[0-9a-fA-F]{4,8}\s+/, '').replace(/\s{2,}.{1,16}$/, ''))
+        .join(' ')
+        .replace(/[^0-9a-fA-F]/g, '');
+      if (cleaned.length < 28) { ToolsUI.toast('Provide at least 14 bytes (28 hex chars)'); return; }
+      const bytes = new Uint8Array(Math.floor(cleaned.length / 2));
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(cleaned.substr(i * 2, 2), 16);
+      const rawIp = (bytes[0] >> 4) === 4 && (bytes[0] & 0x0f) >= 5 && bytes.length >= 20 && u16(bytes, 12) !== 0x0800;
+      const pkt = decodeFrame(bytes, 1, 'HexDump', rawIp);
+      currentPackets = [pkt];
+      renderPacketList();
+      selectPacket(pkt);
+      ToolsUI.toast(`Decoded ${bytes.length}-byte raw frame`);
+    }
+
+    // Drag & Drop .pcap
+    const dz = $('pcap-drop');
+    const fi = $('pcap-file');
+    dz.addEventListener('click', () => fi.click());
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault(); dz.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) readPcapFile(e.dataTransfer.files[0]);
+    });
+    fi.addEventListener('change', () => { if (fi.files[0]) readPcapFile(fi.files[0]); });
+
+    function readPcapFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          currentPcapBuffer = reader.result;
+          currentPackets = parsePcapArrayBuffer(currentPcapBuffer);
+          renderPacketList();
+          if (currentPackets[0]) selectPacket(currentPackets[0]);
+          ToolsUI.toast(`Loaded ${currentPackets.length} packets from ${file.name}`);
+        } catch (err) {
+          ToolsUI.toast(err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Mode 2: CIDR & MTU/MSS Math
+    const intToIp = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+
+    function calcNetwork() {
+      const raw = $('cidr-in').value.trim();
+      const m = raw.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/);
+      const tbody = $('cidr-table').querySelector('tbody');
+      if (m) {
+        const octs = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+        const prefix = Math.min(32, Math.max(0, Number(m[5])));
+        const ipInt = ((octs[0] << 24) | (octs[1] << 16) | (octs[2] << 8) | octs[3]) >>> 0;
+        const mask = prefix === 0 ? 0 : ((0xffffffff << (32 - prefix)) >>> 0);
+        const net = (ipInt & mask) >>> 0;
+        const bcast = (net | (~mask >>> 0)) >>> 0;
+        const total = Math.pow(2, 32 - prefix);
+        const usable = prefix >= 31 ? (prefix === 32 ? 1 : 2) : total - 2;
+        tbody.innerHTML = [
+          ['Network Address', `${intToIp(net)}/${prefix}`],
+          ['Subnet Mask / Wildcard', `${intToIp(mask)} / ${intToIp(~mask >>> 0)}`],
+          ['Usable Host Range', prefix >= 31 ? intToIp(net) : `${intToIp(net + 1)} – ${intToIp(bcast - 1)}`],
+          ['Broadcast Address', intToIp(bcast)],
+          ['Usable / Total IPs', `${usable.toLocaleString()} / ${total.toLocaleString()}`]
+        ].map(([k, v]) => `<tr><td><strong>${k}</strong></td><td class="mono">${v}</td></tr>`).join('');
+      } else {
+        tbody.innerHTML = '<tr><td colspan="2">Enter valid IPv4/CIDR (e.g., 10.20.14.37/22)</td></tr>';
+      }
+
+      const phys = Number($('phys-mtu').value) || 1500;
+      const wanOh = Number($('wan-encap').value) || 0;
+      const tun = $('tun-type').value;
+
+      // Exact RFC encapsulation overhead
+      const tunMap = {
+        'ipsec-natt-gcm': { oh: 62, desc: 'Outer IP (20B) + NAT-T UDP (8B) + ESP Hdr (8B) + AES-GCM IV (8B) + ICV (16B) + Pad/NextHdr (~2B)' },
+        'ipsec-esp-gcm':  { oh: 54, desc: 'Outer IP (20B) + ESP Hdr (8B) + AES-GCM IV (8B) + ICV (16B) + Pad/NextHdr (~2B)' },
+        'ipsec-natt-cbc': { oh: 78, desc: 'Outer IP (20B) + NAT-T UDP (8B) + ESP (8B) + AES-CBC IV (16B) + SHA256-HMAC (16B) + Pad (avg 10B)' },
+        'gre-ipsec':      { oh: 82, desc: 'Outer IP (20B) + ESP/GCM (34B) + GRE (4B) + Inner IP Header + Padding (~24B)' },
+        'wireguard':      { oh: 60, desc: 'Outer IPv4 (20B) + UDP (8B) + WireGuard Header/Nonce/Poly1305 Tag (32B)' }
+      };
+
+      const totalOh = wanOh + tunMap[tun].oh;
+      const tunMtu = Math.max(576, phys - totalOh);
+      const tcpMss = tunMtu - 40; // Subtract Inner IP (20B) + TCP (20B)
+      const tcpData = tcpMss - 12; // Account for TCP Timestamp option (12B) often present
+
+      $('st-tmtu').textContent = tunMtu + ' B';
+      $('st-tmss').textContent = tcpMss + ' B';
+      $('st-oh').textContent = totalOh + ' B';
+      $('st-pay').textContent = tcpData + ' B';
+
+      $('mtu-note').innerHTML = `<strong>Overhead Breakdown (${totalOh} bytes):</strong> WAN (${wanOh}B) + ${tunMap[tun].desc}. Subtracting 40B (Inner IPv4 20B + TCP 20B) from Tunnel MTU <code>${tunMtu}</code> sets optimal clamp <code>TCP MSS = ${tcpMss}</code> so DF-marked HTTPS/RDP/SMB packets never hit PMTUD blackholes.`;
+
+      $('mss-cli').textContent = `# Apply TCP MSS Clamping to Prevent Fragmentation Drops
+# 1. FortiGate (FortiOS)
+config firewall policy
+    edit <POLICY_ID>
+        set tcp-mss-sender ${tcpMss}
+        set tcp-mss-receiver ${tcpMss}
+    next
+end
+
+# 2. Cisco IOS / IOS-XE Tunnel Interface
+interface Tunnel0
+ ip mtu ${tunMtu}
+ ip tcp adjust-mss ${tcpMss}
+
+# 3. Palo Alto PAN-OS (Network -> Interfaces -> Tunnel)
+set network interface tunnel units tunnel.1 mtu ${tunMtu}`;
+    }
+
+    $('tab-pcap').addEventListener('click', () => {
+      $('tab-pcap').classList.add('active'); $('tab-mtu').classList.remove('active');
+      $('view-pcap').style.display = 'grid'; $('view-mtu').style.display = 'none';
+    });
+    $('tab-mtu').addEventListener('click', () => {
+      $('tab-mtu').classList.add('active'); $('tab-pcap').classList.remove('active');
+      $('view-mtu').style.display = 'grid'; $('view-pcap').style.display = 'none';
+      calcNetwork();
+    });
+
+    $('btn-load-sample').addEventListener('click', () => {
+      $('pkt-dns').classList.add('active'); $('pkt-hex-btn').classList.remove('active');
+      loadBuiltInPcap();
+      ToolsUI.toast('Loaded 4-packet synthetic .pcap');
+    });
+    $('pkt-dns').addEventListener('click', () => {
+      $('pkt-dns').classList.add('active'); $('pkt-hex-btn').classList.remove('active');
+      loadBuiltInPcap();
+    });
+    $('pkt-hex-btn').addEventListener('click', () => {
+      $('pkt-hex-btn').classList.add('active'); $('pkt-dns').classList.remove('active');
+      parseHexInput();
+    });
+    $('btn-decode-hex').addEventListener('click', parseHexInput);
+    $('pkt-filter').addEventListener('input', renderPacketList);
+    $('btn-dl-pcap').addEventListener('click', () => {
+      const buf = currentPcapBuffer || buildSyntheticPcap();
+      ToolsUI.downloadFile('umar_sample_tcp_dns_pmtud.pcap', buf, 'application/vnd.tcpdump.pcap');
+    });
+
+    document.querySelectorAll('#view-mtu input, #view-mtu select').forEach(el => {
+      el.addEventListener('input', calcNetwork);
+      el.addEventListener('change', calcNetwork);
+    });
+    $('btn-copy-mss').addEventListener('click', () => ToolsUI.copyText($('mss-cli').textContent, $('btn-copy-mss')));
+
+    loadBuiltInPcap();
+    calcNetwork();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>M365 Offboarding & License Reclamation Generator — Mohammad Umar</title>
+  <meta name="description" content="Production Microsoft.Graph and ExchangeOnlineManagement PowerShell generator for employee offboarding, session revocation, shared mailbox conversion, and license reclamation.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools.css">
+</head>
+<body>
+  <canvas id="three-canvas"></canvas>
+
+  <nav class="nav" id="nav">
+    <a href="../index.html" class="nav-logo">US<span>.</span></a>
+    <ul class="nav-links">
+      <li><a href="../index.html#tools">Admin Tools</a></li>
+      <li><a href="../m365-message-trace/">Message Trace</a></li>
+      <li><a href="../firewall-auditor/">Firewall Auditor</a></li>
+      <li><a href="../packet-inspector/">Packet Inspector</a></li>
+    </ul>
+    <a href="../index.html#labs" class="nav-cta">All Labs</a>
+  </nav>
+
+  <main class="tool-main">
+    <header class="tool-hero">
+      <div class="tool-eyebrow">
+        <a href="../index.html#tools">← Technical Portfolio</a>
+        <span>•</span>
+        <span>Microsoft 365 Daily Ops #1</span>
+      </div>
+      <h1 class="tool-title">M365 Offboarding &amp; <em>License Reclamation</em></h1>
+      <p class="tool-lead">
+        Daily M365 administration tool generating production-ready <code>Microsoft.Graph</code> (v2) and <code>ExchangeOnlineManagement</code> (v3) PowerShell automation: blocks Entra ID sign-in, revokes refresh tokens, strips MFA methods &amp; group memberships, converts to a Shared Mailbox, and reclaims paid SKUs.
+      </p>
+    </header>
+
+    <div class="tool-layout">
+      <!-- LEFT: CONFIGURATION -->
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>1. Offboarding Parameters</h2>
+          <div class="tab-pills">
+            <button type="button" class="tab-pill active" id="mode-single">Single User</button>
+            <button type="button" class="tab-pill" id="mode-batch">Batch CSV</button>
+          </div>
+        </div>
+
+        <div id="single-inputs">
+          <div class="field-grid">
+            <div class="field">
+              <label for="upn">Departing User UPN</label>
+              <input id="upn" type="email" value="alex.morgan@contoso.com" placeholder="user@company.com">
+            </div>
+            <div class="field">
+              <label for="manager">Manager / Delegate UPN</label>
+              <input id="manager" type="email" value="sarah.chen@contoso.com" placeholder="manager@company.com">
+            </div>
+            <div class="field">
+              <label for="sku">Primary License SKU to Reclaim</label>
+              <select id="sku">
+                <option value="SPE_E3|36">Microsoft 365 E3 (SPE_E3) — ~$36/mo</option>
+                <option value="SPE_E5|57">Microsoft 365 E5 (SPE_E5) — ~$57/mo</option>
+                <option value="ENTERPRISEPACK|23">Office 365 E3 (ENTERPRISEPACK) — ~$23/mo</option>
+                <option value="O365_BUSINESS_PREMIUM|22">M365 Business Premium — ~$22/mo</option>
+                <option value="STANDARDPACK|10">Office 365 E1 (STANDARDPACK) — ~$10/mo</option>
+                <option value="EXCHANGESTANDARD|4">Exchange Online Plan 1 — ~$4/mo</option>
+                <option value="ALL_ASSIGNED|36">Reclaim All Assigned Licenses (Dynamic)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ticket">Change / Ticket ID</label>
+              <input id="ticket" type="text" value="CHG-2026-0418" placeholder="INC / RITM / CHG ID">
+            </div>
+          </div>
+        </div>
+
+        <div id="batch-inputs" style="display:none;">
+          <div class="field">
+            <label for="csv-data">CSV Lines (UserUPN,ManagerUPN)</label>
+            <textarea id="csv-data" class="mono" rows="5">alex.morgan@contoso.com,sarah.chen@contoso.com
+david.kim@contoso.com,rachel.patel@contoso.com
+priya.nair@contoso.com,sarah.chen@contoso.com</textarea>
+            <span class="hint">One user per line. Loops cleanly inside PowerShell with per-user try/catch logging.</span>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top:.85rem;">
+          <label for="ooo-msg">Out-of-Office Auto-Reply (Internal &amp; External)</label>
+          <textarea id="ooo-msg" rows="2">This employee is no longer with the organization. For urgent matters, please contact {{MANAGER}}.</textarea>
+        </div>
+
+        <div class="tool-card-head" style="margin-top:1.15rem; margin-bottom:.65rem;">
+          <h2>2. Automation Controls</h2>
+        </div>
+
+        <div class="check-list">
+          <label class="check-item"><input type="checkbox" id="chk-block" checked> Block Entra ID Sign-In (<code>AccountEnabled = $false</code>)</label>
+          <label class="check-item"><input type="checkbox" id="chk-revoke" checked> Revoke Refresh Tokens (<code>Revoke-MgUserSignInSession</code>)</label>
+          <label class="check-item"><input type="checkbox" id="chk-mobile" checked> Wipe / Remove Exchange ActiveSync Mobile Devices</label>
+          <label class="check-item"><input type="checkbox" id="chk-groups" checked> Strip Security &amp; M365 Group Memberships (Exclude Dynamic)</label>
+          <label class="check-item"><input type="checkbox" id="chk-shared" checked> Convert Mailbox to Shared (<code>-Type Shared</code>) &amp; Hide from GAL</label>
+          <label class="check-item"><input type="checkbox" id="chk-delegate" checked> Grant Manager <code>FullAccess</code> + <code>SendAs</code> + Auto-Reply</label>
+          <label class="check-item"><input type="checkbox" id="chk-forward"> Set Mail Forwarding to Manager (<code>DeliverToMailboxAndForward</code>)</label>
+          <label class="check-item"><input type="checkbox" id="chk-license" checked> Remove Paid Licenses AFTER Shared Mailbox Conversion</label>
+          <label class="check-item"><input type="checkbox" id="chk-litigation"> Enable Litigation Hold (<code>-LitigationHoldEnabled $true</code>)</label>
+          <label class="check-item"><input type="checkbox" id="chk-whatif"> Dry-Run Safety Mode (Emit <code>-WhatIf</code> &amp; Skip Destructive Calls)</label>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="t-btn t-btn-primary" id="btn-generate">Regenerate PowerShell</button>
+          <button type="button" class="t-btn" id="btn-copy">Copy .PS1</button>
+          <button type="button" class="t-btn" id="btn-download">Download .PS1</button>
+        </div>
+      </section>
+
+      <!-- RIGHT: GENERATED SCRIPT & SAVINGS -->
+      <section class="tool-card">
+        <div class="tool-card-head">
+          <h2>Generated Production PowerShell (.ps1)</h2>
+          <span class="t-badge ok" id="mode-badge">Graph v2 + EXO v3</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-k">Target Accounts</span>
+            <span class="stat-v" id="st-users">1</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">Est. Monthly Reclaimed</span>
+            <span class="stat-v" id="st-mo">$36</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">Annualized Savings</span>
+            <span class="stat-v" id="st-yr">$432</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">Storage Ceiling</span>
+            <span class="stat-v" id="st-quota">50 GB Shared</span>
+          </div>
+        </div>
+
+        <div class="finding-box info" id="guardrail-box">
+          <strong>Admin Sequencing Guardrail:</strong> The generated script intentionally executes <code>Set-Mailbox -Type Shared</code> <strong>before</strong> removing Exchange Online licenses. Stripping the license first risks disconnecting the mailbox into soft-deleted state before conversion completes.
+        </div>
+
+        <div class="code-output" id="ps-output" style="margin-top:.85rem;"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="../js/tools-common.js"></script>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    let mode = 'single';
+
+    $('mode-single').addEventListener('click', () => {
+      mode = 'single';
+      $('mode-single').classList.add('active');
+      $('mode-batch').classList.remove('active');
+      $('single-inputs').style.display = 'block';
+      $('batch-inputs').style.display = 'none';
+      buildScript();
+    });
+
+    $('mode-batch').addEventListener('click', () => {
+      mode = 'batch';
+      $('mode-batch').classList.add('active');
+      $('mode-single').classList.remove('active');
+      $('single-inputs').style.display = 'none';
+      $('batch-inputs').style.display = 'block';
+      buildScript();
+    });
+
+    function parseTargets() {
+      if (mode === 'single') {
+        const u = $('upn').value.trim() || 'user@contoso.com';
+        const m = $('manager').value.trim() || 'manager@contoso.com';
+        return [{ upn: u, manager: m }];
+      }
+      const lines = $('csv-data').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const list = [];
+      for (const l of lines) {
+        if (/^user/i.test(l) && l.includes(',')) continue;
+        const parts = l.split(',').map(p => p.trim());
+        if (parts[0] && parts[0].includes('@')) {
+          list.push({ upn: parts[0], manager: parts[1] || $('manager').value.trim() || 'it-ops@contoso.com' });
+        }
+      }
+      return list.length ? list : [{ upn: 'user@contoso.com', manager: 'manager@contoso.com' }];
+    }
+
+    function psStr(s) {
+      return "'" + String(s).replace(/'/g, "''") + "'";
+    }
+
+    function buildScript() {
+      const targets = parseTargets();
+      const [skuCode, skuPriceRaw] = $('sku').value.split('|');
+      const unitCost = Number(skuPriceRaw) || 36;
+      const ticket = $('ticket').value.trim() || 'CHG-MANUAL';
+      const oooTemplate = $('ooo-msg').value.trim();
+
+      const opts = {
+        block: $('chk-block').checked,
+        revoke: $('chk-revoke').checked,
+        mobile: $('chk-mobile').checked,
+        groups: $('chk-groups').checked,
+        shared: $('chk-shared').checked,
+        delegate: $('chk-delegate').checked,
+        forward: $('chk-forward').checked,
+        license: $('chk-license').checked,
+        litigation: $('chk-litigation').checked,
+        whatif: $('chk-whatif').checked
+      };
+
+      const moSave = opts.license ? targets.length * unitCost : 0;
+      $('st-users').textContent = targets.length;
+      $('st-mo').textContent = '$' + moSave.toLocaleString();
+      $('st-yr').textContent = '$' + (moSave * 12).toLocaleString();
+      $('st-quota').textContent = opts.litigation ? 'Hold (Keep Lic)' : (opts.shared ? '50 GB Shared' : 'Standard');
+      $('mode-badge').textContent = opts.whatif ? 'DRY-RUN (-WhatIf)' : 'Graph v2 + EXO v3';
+      $('mode-badge').className = 't-badge ' + (opts.whatif ? 'warn' : 'ok');
+
+      if (opts.litigation && opts.shared && opts.license) {
+        $('guardrail-box').className = 'finding-box warn';
+        $('guardrail-box').innerHTML = '<strong>Compliance Note:</strong> Shared Mailboxes without an Exchange Online Plan 2 / M365 E3/E5 license <strong>lose Litigation Hold</strong> if the license is stripped when mailbox exceeds 50 GB or requires In-Place Hold. Review retention policies before reclaiming.';
+      } else {
+        $('guardrail-box').className = 'finding-box info';
+        $('guardrail-box').innerHTML = '<strong>Admin Sequencing Guardrail:</strong> The generated script executes <code>Set-Mailbox -Type Shared</code> <strong>before</strong> removing Exchange Online licenses so the mailbox converts cleanly instead of disconnecting.';
+      }
+
+      const wi = opts.whatif ? ' -WhatIf' : '';
+      const targetBlocks = targets.map(t => `    @{ UserUPN = ${psStr(t.upn)}; ManagerUPN = ${psStr(t.manager)} }`).join(",\n");
+
+      const lines = [
+`<#`,
+`.SYNOPSIS`,
+`  Enterprise M365 User Offboarding & License Reclamation (${ticket})`,
+`.NOTES`,
+`  Generated by umarsofiyaan.github.io/m365-offboarding`,
+`  Required Modules: Microsoft.Graph (v2+), ExchangeOnlineManagement (v3+)`,
+`#>`,
+`[CmdletBinding(SupportsShouldProcess = $true)]`,
+`param(`,
+`    [string]$TicketId = ${psStr(ticket)},`,
+`    [string]$LogDir   = "$env:TEMP\\M365_Offboarding_Logs"`,
+`)`,
+``,
+`$ErrorActionPreference = 'Stop'`,
+`if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }`,
+`$LogFile = Join-Path $LogDir ("Offboard_{0}_{1}.log" -f $TicketId, (Get-Date -Format 'yyyyMMdd_HHmmss'))`,
+`Start-Transcript -Path $LogFile -Append | Out-Null`,
+``,
+`# Connect using Least-Privilege Graph Scopes + Exchange Online V3`,
+`$GraphScopes = @('User.ReadWrite.All', 'GroupMember.ReadWrite.All', 'Directory.ReadWrite.All')`,
+`Connect-MgGraph -Scopes $GraphScopes -NoWelcome`,
+`Connect-ExchangeOnline -ShowBanner:$false`,
+``,
+`$OffboardQueue = @(`,
+targetBlocks,
+`)`,
+``,
+`foreach ($Entry in $OffboardQueue) {`,
+`    $UPN     = $Entry.UserUPN`,
+`    $Manager = $Entry.ManagerUPN`,
+`    Write-Host "=== Processing $UPN (Manager: $Manager | Ticket: $TicketId) ===" -ForegroundColor Cyan`,
+``,
+`    try {`,
+`        $MgUser = Get-MgUser -UserId $UPN -Property Id,UserPrincipalName,AccountEnabled,AssignedLicenses`
+      ];
+
+      if (opts.block) {
+        lines.push(
+`        # 1. Block Entra ID Sign-In`,
+`        Update-MgUser -UserId $MgUser.Id -AccountEnabled:$false${wi}`,
+`        Write-Host "[OK] AccountEnabled disabled" -ForegroundColor Green`
+        );
+      }
+
+      if (opts.revoke) {
+        lines.push(
+`        # 2. Immediately Invalidate Active Refresh Tokens & Cookies`,
+(opts.whatif ? `        Write-Host "[WHATIF] Would invoke Revoke-MgUserSignInSession -UserId $($MgUser.Id)" -ForegroundColor Yellow` :
+`        Revoke-MgUserSignInSession -UserId $MgUser.Id | Out-Null\n        Write-Host "[OK] Entra ID sessions revoked" -ForegroundColor Green`)
+        );
+      }
+
+      if (opts.mobile) {
+        lines.push(
+`        # 3. Clear Exchange ActiveSync Mobile Devices`,
+`        $Devices = Get-MobileDevice -Mailbox $UPN -ErrorAction SilentlyContinue`,
+`        foreach ($Dev in $Devices) {`,
+`            Remove-MobileDevice -Identity $Dev.Identity -Confirm:$false${wi}`,
+`        }`
+        );
+      }
+
+      if (opts.groups) {
+        lines.push(
+`        # 4. Remove Assigned Security & Microsoft 365 Group Memberships (Skip Dynamic Groups)`,
+`        $Groups = Get-MgUserMemberOf -UserId $MgUser.Id -All | Where-Object { $_.AdditionalProperties['@odata.type'] -eq '#microsoft.graph.group' }`,
+`        foreach ($Grp in $Groups) {`,
+`            $GroupObj = Get-MgGroup -GroupId $Grp.Id -Property Id,DisplayName,GroupTypes`,
+`            if ($GroupObj.GroupTypes -notcontains 'DynamicMembership') {`,
+`                Remove-MgGroupMemberByRef -GroupId $GroupObj.Id -DirectoryObjectId $MgUser.Id${wi}`,
+`                Write-Host "  [-] Removed from group: $($GroupObj.DisplayName)"`,
+`            }`,
+`        }`
+        );
+      }
+
+      lines.push(
+`        # 5. Verify Exchange Mailbox Exists Before Mailbox Operations`,
+`        $Mailbox = Get-EXOMailbox -Identity $UPN -ErrorAction SilentlyContinue`,
+`        if ($Mailbox) {`
+      );
+
+      if (opts.litigation) {
+        lines.push(`            Set-Mailbox -Identity $UPN -LitigationHoldEnabled $true${wi}`);
+      }
+      if (opts.shared) {
+        lines.push(
+`            # Convert User Mailbox -> Shared Mailbox (50 GB free quota) and Hide from GAL`,
+`            if ($Mailbox.RecipientTypeDetails -ne 'SharedMailbox') {`,
+`                Set-Mailbox -Identity $UPN -Type Shared${wi}`,
+`            }`,
+`            Set-Mailbox -Identity $UPN -HiddenFromAddressListsEnabled $true${wi}`,
+`            Write-Host "[OK] Converted to Shared Mailbox & hidden from GAL" -ForegroundColor Green`
+        );
+      }
+      if (opts.delegate) {
+        lines.push(
+`            # Grant Manager FullAccess (AutoMapping enabled) + SendAs + OOF`,
+`            Add-MailboxPermission -Identity $UPN -User $Manager -AccessRights FullAccess -InheritanceType All -AutoMapping:$true${wi}`,
+`            Add-RecipientPermission -Identity $UPN -Trustee $Manager -AccessRights SendAs -Confirm:$false${wi}`,
+`            $OooBody = ${psStr(oooTemplate)}.Replace('{{MANAGER}}', $Manager)`,
+`            Set-MailboxAutoReplyConfiguration -Identity $UPN -AutoReplyState Enabled -InternalMessage $OooBody -ExternalMessage $OooBody -ExternalAudience All${wi}`
+        );
+      }
+      if (opts.forward) {
+        lines.push(
+`            # Forward Incoming Mail to Manager while keeping local copy`,
+`            Set-Mailbox -Identity $UPN -ForwardingSmtpAddress $Manager -DeliverToMailboxAndForward $true${wi}`
+        );
+      }
+
+      lines.push(`        }`);
+
+      if (opts.license) {
+        if (skuCode === 'ALL_ASSIGNED') {
+          lines.push(
+`        # 6. Reclaim ALL Paid Subscriptions (After Shared Mailbox Conversion)`,
+`        if ($MgUser.AssignedLicenses.Count -gt 0) {`,
+`            $AllSkuIds = $MgUser.AssignedLicenses | ForEach-Object { $_.SkuId }`,
+(opts.whatif
+  ? `            Write-Host "[WHATIF] Would remove SkuIds: $($AllSkuIds -join ', ')" -ForegroundColor Yellow`
+  : `            Set-MgUserLicense -UserId $MgUser.Id -AddLicenses @() -RemoveLicenses $AllSkuIds | Out-Null\n            Write-Host "[OK] Reclaimed $($AllSkuIds.Count) license SKU(s)" -ForegroundColor Green`),
+`        }`
+          );
+        } else {
+          lines.push(
+`        # 6. Reclaim Target SKU (${skuCode}) After Shared Mailbox Conversion`,
+`        $TargetSku = Get-MgSubscribedSku | Where-Object { $_.SkuPartNumber -eq ${psStr(skuCode)} } | Select-Object -First 1`,
+`        if ($TargetSku -and ($MgUser.AssignedLicenses.SkuId -contains $TargetSku.SkuId)) {`,
+(opts.whatif
+  ? `            Write-Host "[WHATIF] Would reclaim SKU ${skuCode} ($($TargetSku.SkuId))" -ForegroundColor Yellow`
+  : `            Set-MgUserLicense -UserId $MgUser.Id -AddLicenses @() -RemoveLicenses @($TargetSku.SkuId) | Out-Null\n            Write-Host "[OK] Reclaimed ${skuCode}" -ForegroundColor Green`),
+`        } else {`,
+`            # Fallback: remove any remaining paid licenses if target SKU differs`,
+`            $FallbackIds = $MgUser.AssignedLicenses.SkuId`,
+`            if ($FallbackIds) { Write-Host "[INFO] Target SKU absent; active SkuIds on user: $($FallbackIds -join ', ')" -ForegroundColor Yellow }`,
+`        }`
+          );
+        }
+      }
+
+      lines.push(
+`    } catch {`,
+`        Write-Warning "[ERROR] Failed processing $UPN : $($_.Exception.Message)"`,
+`    }`,
+`}`,
+``,
+`Disconnect-ExchangeOnline -Confirm:$false | Out-Null`,
+`Disconnect-MgGraph | Out-Null`,
+`Stop-Transcript | Out-Null`,
+`Write-Host ("Audit log saved: {0}" -f $LogFile) -ForegroundColor Green`
+      );
+
+      const scriptText = lines.join('\n');
+      $('ps-output').textContent = scriptText;
+      return scriptText;
+    }
+
+    document.querySelectorAll('input, select, textarea').forEach(el => {
+      el.addEventListener('input', buildScript);
+      el.addEventListener('change', buildScript);
+    });
+
+    $('btn-generate').addEventListener('click', () => {
+      buildScript();
+      ToolsUI.toast('PowerShell script regenerated');
+    });
+    $('btn-copy').addEventListener('click', () => ToolsUI.copyText($('ps-output').textContent, $('btn-copy')));
+    $('btn-download').addEventListener('click', () => {
+      const ticket = ($('ticket').value.trim() || 'M365_Offboard').replace(/[^a-zA-Z0-9_-]/g, '_');
+      ToolsUI.downloadFile(`Offboard_${ticket}.ps1`, $('ps-output').textContent, 'text/plain');
+    });
+
+    buildScript();
+  })();
+  </script>
+</body>
+</html>
